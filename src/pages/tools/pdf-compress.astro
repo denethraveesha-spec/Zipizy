@@ -1,0 +1,146 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a PDF", text: "Choose or drop the PDF you want to make smaller." },
+  { name: "Pick a level", text: "Light keeps everything as it is and only tidies the file. Strong and Smallest redraw each page as an image, which shrinks scans and photos the most." },
+  { name: "Download", text: "You see the new size before you save. If a level can't make the file smaller, you keep the original." },
+];
+const faqs = [
+  { question: "Why didn't my file get smaller?", answer: "PDFs made from text, like exported documents, are usually small already. The biggest savings come from scans and files full of photos. Try Strong for those." },
+  { question: "Will text still be selectable?", answer: "With Light, yes. Strong and Smallest turn each page into a picture, so text can't be selected or searched afterwards. Run the result through Image to text (OCR) if you need the words." },
+  { question: "Is my file uploaded?", answer: "No. Everything happens on your device." },
+];
+---
+
+<ToolLayout
+  title="Compress PDF — Make PDF Files Smaller | Zipizy"
+  description="Reduce the size of scanned and image-heavy PDFs on your device. See the new size before you save. Free and private."
+  toolName="Compress PDF"
+  intro="Make scanned or image-heavy PDFs smaller."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="cmp-input" accept="application/pdf,.pdf" hint="PDF files" />
+    <div id="cmp-panel" class="z-card z-stack" hidden>
+      <div class="z-row"><strong id="cmp-name" class="z-grow"></strong><span id="cmp-size" class="z-muted z-small"></span></div>
+      <fieldset class="z-stack cmp-levels">
+        <legend class="z-label">Level</legend>
+        <label class="z-check"><input type="radio" name="cmp-level" value="light" checked /> <span><b>Light</b>: keeps text and quality, removes waste</span></label>
+        <label class="z-check"><input type="radio" name="cmp-level" value="strong" /> <span><b>Strong</b>: pages as images at 150 DPI, good for scans</span></label>
+        <label class="z-check"><input type="radio" name="cmp-level" value="max" /> <span><b>Smallest</b>: pages as images at 96 DPI, for email and upload limits</span></label>
+      </fieldset>
+      <label class="z-check"><input type="checkbox" id="cmp-gray" /> Black and white (smaller for text scans)</label>
+      <p id="cmp-note" class="z-hint" hidden>Strong and Smallest turn pages into pictures, so the text can't be selected afterwards.</p>
+      <div class="z-row">
+        <button id="cmp-run" type="button" class="z-btn z-btn-primary">Compress</button>
+        <button id="cmp-clear" type="button" class="z-btn z-btn-ghost">Choose another file</button>
+      </div>
+    </div>
+    <p id="cmp-status" class="z-status" hidden></p>
+    <div id="cmp-result" class="z-card z-stack" hidden>
+      <div class="z-row"><span class="z-grow">New size</span><strong id="cmp-new" class="z-big"></strong></div>
+      <div class="z-row"><button id="cmp-save" type="button" class="z-btn z-btn-primary">Download</button></div>
+    </div>
+  </div>
+  <style>
+    .cmp-levels { border: 0; padding: 0; margin: 0; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { openPdf, renderPage, closePdf } from "../../lib/pdfjs";
+    import { repackPdf, imagesToPdf } from "../../lib/pdfOps";
+    import { prepareForEdit, readBytes, baseName } from "../../lib/pdfPage";
+    const status = $("#cmp-status");
+    let bytes: Uint8Array | null = null;
+    let name = "document.pdf";
+    let originalSize = 0;
+    let result: Uint8Array | null = null;
+    const level = () => (document.querySelector('input[name="cmp-level"]:checked') as HTMLInputElement).value;
+    const syncNote = () => {
+      $("#cmp-note").hidden = level() === "light";
+      ($("#cmp-gray") as HTMLInputElement).disabled = level() === "light";
+      $("#cmp-result").hidden = true;
+    };
+    document.querySelectorAll('input[name="cmp-level"]').forEach((r) => r.addEventListener("change", syncNote));
+    syncNote();
+
+    setupDropzone($("#cmp-input-zone"), $("#cmp-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      try {
+        name = files[0].name;
+        originalSize = files[0].size;
+        bytes = await prepareForEdit(files[0]);
+        $("#cmp-name").textContent = name;
+        $("#cmp-size").textContent = formatBytes(originalSize);
+        $("#cmp-panel").hidden = false;
+        $("#cmp-result").hidden = true;
+        setStatus(status, "");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    async function rasterize(src: Uint8Array, dpi: number, gray: boolean) {
+      const doc = await openPdf(src);
+      const pages: { jpeg: Uint8Array; width: number; height: number }[] = [];
+      try {
+        for (let n = 1; n <= doc.numPages; n++) {
+          setStatus(status, `Redrawing page ${n} of ${doc.numPages}…`);
+          const page = await doc.getPage(n);
+          const vp = page.getViewport({ scale: 1 });
+          const canvas = await renderPage(page, dpi / 72);
+          page.cleanup();
+          if (gray) {
+            const ctx = canvas.getContext("2d")!;
+            ctx.globalCompositeOperation = "saturation";
+            ctx.fillStyle = "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalCompositeOperation = "source-over";
+          }
+          const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Could not draw a page."))), "image/jpeg", dpi >= 150 ? 0.72 : 0.6));
+          pages.push({ jpeg: await readBytes(blob), width: vp.width, height: vp.height });
+          canvas.width = canvas.height = 0;
+        }
+      } finally {
+        await closePdf(doc);
+      }
+      setStatus(status, "Building the PDF…");
+      return imagesToPdf(pages);
+    }
+
+    $("#cmp-run").addEventListener("click", async () => {
+      if (!bytes) return;
+      const button = $("#cmp-run") as HTMLButtonElement;
+      button.disabled = true;
+      $("#cmp-result").hidden = true;
+      try {
+        const lv = level();
+        const gray = ($("#cmp-gray") as HTMLInputElement).checked;
+        const out = lv === "light" ? await repackPdf(bytes) : await rasterize(bytes, lv === "strong" ? 150 : 96, gray);
+        if (out.length >= originalSize) {
+          result = null;
+          setStatus(status, `This level can't make the file smaller (it would be ${formatBytes(out.length)}). ${lv === "light" ? "Try Strong if it's a scan or full of photos." : "The original is already well packed."}`, "warn");
+          return;
+        }
+        result = out;
+        const saved = Math.round((1 - out.length / originalSize) * 100);
+        $("#cmp-new").textContent = `${formatBytes(out.length)} (${saved}% smaller)`;
+        $("#cmp-result").hidden = false;
+        setStatus(status, "");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $("#cmp-save").addEventListener("click", () => result && downloadBlob(result, baseName(name) + "-compressed.pdf", "application/pdf"));
+    $("#cmp-clear").addEventListener("click", () => {
+      bytes = result = null;
+      $("#cmp-panel").hidden = true;
+      $("#cmp-result").hidden = true;
+      setStatus(status, "");
+    });
+  </script>
+</ToolLayout>

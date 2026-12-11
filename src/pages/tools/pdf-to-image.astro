@@ -1,0 +1,153 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a PDF", text: "Choose or drop a PDF file." },
+  { name: "Pick format and quality", text: "Choose JPG or PNG, the resolution, and which pages you want." },
+  { name: "Download", text: "One page saves as an image. Several pages save together in a ZIP file." },
+];
+const faqs = [
+  { question: "Which resolution should I pick?", answer: "150 DPI suits screens and sharing. Choose 300 DPI for printing or when you need to zoom into small text." },
+  { question: "JPG or PNG?", answer: "JPG files are smaller and fine for photos and scans. PNG keeps text and lines perfectly sharp." },
+  { question: "Does it work with password-protected files?", answer: "Yes. If the file needs a password to open, you'll be asked for it." },
+];
+---
+
+<ToolLayout
+  title="PDF to JPG or PNG — Convert PDF Pages to Images | Zipizy"
+  description="Turn PDF pages into JPG or PNG images at the resolution you choose. Private, free and works offline."
+  toolName="PDF to JPG / PNG"
+  intro="Turn each PDF page into a JPG or PNG image."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="p2i-input" accept="application/pdf,.pdf" hint="PDF files" />
+    <div id="p2i-pass" class="z-card z-stack" hidden>
+      <label class="z-field"><span>This PDF needs its password</span><input id="p2i-password" class="z-input" type="password" autocomplete="off" /></label>
+      <div class="z-row"><button id="p2i-open" type="button" class="z-btn z-btn-primary">Open</button></div>
+    </div>
+    <div id="p2i-panel" class="z-card z-stack" hidden>
+      <div class="z-row"><strong id="p2i-name" class="z-grow"></strong><span id="p2i-pages" class="z-muted z-small"></span></div>
+      <div class="z-grid-2">
+        <label class="z-field"><span>Format</span>
+          <select id="p2i-format" class="z-select"><option value="image/jpeg">JPG (smaller)</option><option value="image/png">PNG (sharpest)</option></select>
+        </label>
+        <label class="z-field"><span>Resolution</span>
+          <select id="p2i-dpi" class="z-select"><option value="72">72 DPI (screen)</option><option value="150" selected>150 DPI (good)</option><option value="200">200 DPI</option><option value="300">300 DPI (print)</option></select>
+        </label>
+        <label class="z-field"><span>Pages</span><input id="p2i-range" class="z-input" placeholder="All pages, or e.g. 1-3, 5" /></label>
+        <label class="z-field" id="p2i-q-wrap"><span>JPG quality: <b id="p2i-q-v">85</b>%</span><input id="p2i-q" type="range" min="40" max="100" value="85" class="z-range" /></label>
+      </div>
+      <div class="z-row">
+        <button id="p2i-run" type="button" class="z-btn z-btn-primary">Convert and download</button>
+        <button id="p2i-clear" type="button" class="z-btn z-btn-ghost">Choose another file</button>
+      </div>
+    </div>
+    <p id="p2i-status" class="z-status" hidden></p>
+    <div id="p2i-thumbs" class="z-thumbs"></div>
+  </div>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, canvasToBlob, formatBytes } from "../../lib/ui";
+    import { openPdf, renderPage, PasswordNeeded, closePdf } from "../../lib/pdfjs";
+    import { parsePageRange } from "../../lib/pdfOps";
+    import { readBytes, baseName } from "../../lib/pdfPage";
+    import { zipBlobs } from "../../lib/imageIO";
+    import type { PDFDocumentProxy } from "pdfjs-dist";
+    const status = $("#p2i-status");
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    let bytes: Uint8Array | null = null;
+    let name = "document.pdf";
+    let doc: PDFDocumentProxy | null = null;
+    const syncQ = () => {
+      $("#p2i-q-wrap").hidden = v("#p2i-format") !== "image/jpeg";
+      $("#p2i-q-v").textContent = v("#p2i-q");
+    };
+    $("#p2i-format").addEventListener("change", syncQ);
+    $("#p2i-q").addEventListener("input", syncQ);
+
+    async function open(password?: string) {
+      if (!bytes) return;
+      try {
+        await closePdf(doc);
+        doc = await openPdf(bytes, password);
+        $("#p2i-pass").hidden = true;
+        $("#p2i-panel").hidden = false;
+        $("#p2i-name").textContent = name;
+        $("#p2i-pages").textContent = `${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`;
+        setStatus(status, "");
+      } catch (error) {
+        if (error instanceof PasswordNeeded) {
+          $("#p2i-panel").hidden = true;
+          $("#p2i-pass").hidden = false;
+          ($("#p2i-password") as HTMLInputElement).focus();
+          setStatus(status, error.wrong ? error.message : "", error.wrong ? "error" : "info");
+        } else setStatus(status, (error as Error).message, "error");
+      }
+    }
+    setupDropzone($("#p2i-input-zone"), $("#p2i-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      name = files[0].name;
+      bytes = await readBytes(files[0]);
+      $("#p2i-thumbs").replaceChildren();
+      open();
+    });
+    $("#p2i-open").addEventListener("click", () => open(v("#p2i-password")));
+    $("#p2i-password").addEventListener("keydown", (e) => e.key === "Enter" && open(v("#p2i-password")));
+    $("#p2i-clear").addEventListener("click", async () => {
+      await closePdf(doc);
+      doc = null;
+      bytes = null;
+      $("#p2i-panel").hidden = true;
+      $("#p2i-thumbs").replaceChildren();
+      setStatus(status, "");
+    });
+
+    $("#p2i-run").addEventListener("click", async () => {
+      if (!doc) return;
+      const button = $("#p2i-run") as HTMLButtonElement;
+      let pages: number[];
+      try {
+        pages = parsePageRange(v("#p2i-range"), doc.numPages);
+      } catch (error) {
+        return setStatus(status, (error as Error).message, "error");
+      }
+      const type = v("#p2i-format");
+      const ext = type === "image/png" ? "png" : "jpg";
+      const scale = Number(v("#p2i-dpi")) / 72;
+      const quality = Number(v("#p2i-q")) / 100;
+      const out: { name: string; blob: Blob }[] = [];
+      const thumbs = $("#p2i-thumbs");
+      thumbs.replaceChildren();
+      button.disabled = true;
+      try {
+        for (const [i, n] of pages.entries()) {
+          setStatus(status, `Converting page ${n} (${i + 1} of ${pages.length})…`);
+          const page = await doc.getPage(n);
+          // Keep within what browsers can draw (about 16k px per side and 268M pixels).
+          const vp = page.getViewport({ scale: 1 });
+          const safe = Math.min(scale, 16000 / Math.max(vp.width, vp.height), Math.sqrt(250e6 / (vp.width * vp.height)));
+          const canvas = await renderPage(page, safe);
+          page.cleanup();
+          const blob = await canvasToBlob(canvas, type, quality);
+          const pad = String(n).padStart(String(doc.numPages).length, "0");
+          out.push({ name: `${baseName(name)}-page-${pad}.${ext}`, blob });
+          const img = document.createElement("img");
+          img.src = URL.createObjectURL(blob);
+          img.alt = `Page ${n}`;
+          img.loading = "lazy";
+          thumbs.append(img);
+          canvas.width = canvas.height = 0;
+        }
+        if (out.length === 1) downloadBlob(out[0].blob, out[0].name);
+        else downloadBlob(await zipBlobs(out), `${baseName(name)}-images.zip`, "application/zip");
+        const total = out.reduce((s, f) => s + f.blob.size, 0);
+        setStatus(status, `Done: ${out.length} image${out.length === 1 ? "" : "s"}, ${formatBytes(total)}.`, "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message || "Converting stopped.", "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</ToolLayout>

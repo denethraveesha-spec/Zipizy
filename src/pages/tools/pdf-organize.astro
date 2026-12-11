@@ -1,0 +1,212 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a PDF", text: "Choose or drop a PDF. A thumbnail appears for every page." },
+  { name: "Arrange the pages", text: "Drag pages to reorder them, or use the arrow buttons. Rotate or remove any page." },
+  { name: "Save", text: "Download a new PDF with the pages in the order you set." },
+];
+const faqs = [
+  { question: "Will text stay selectable?", answer: "Yes. Pages are copied as they are, so text, links and quality stay the same." },
+  { question: "Can I undo?", answer: "Press Start over to go back to the original order. Your original file is never changed." },
+];
+---
+
+<ToolLayout
+  title="Organize PDF Pages — Reorder, Rotate, Delete | Zipizy"
+  description="Reorder, rotate and delete PDF pages with live thumbnails. Free, private and works offline."
+  toolName="Organize PDF pages"
+  intro="Reorder, rotate and remove pages with live thumbnails."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="z-stack">
+    <Dropzone id="org-input" accept="application/pdf,.pdf" hint="PDF files" />
+    <p id="org-status" class="z-status" hidden></p>
+    <div id="org-tools" class="z-row org-bar" hidden>
+      <strong id="org-name" class="z-grow"></strong>
+      <button type="button" class="z-btn z-btn-sm" id="org-rot-all">Rotate all</button>
+      <button type="button" class="z-btn z-btn-sm" id="org-reverse">Reverse order</button>
+      <button type="button" class="z-btn z-btn-sm z-btn-ghost" id="org-reset">Start over</button>
+      <button type="button" class="z-btn z-btn-primary" id="org-save">Save PDF</button>
+    </div>
+    <ol id="org-grid" class="org-grid" aria-label="Pages"></ol>
+  </div>
+  <style is:global>
+    .org-bar { position: sticky; top: 0; z-index: 5; background: var(--surface); padding: 0.5rem 0; flex-wrap: wrap; }
+    @media (max-width: 960px) { .org-bar { top: calc(52px + env(safe-area-inset-top)); } }
+    .org-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem; }
+    .org-card { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; cursor: grab; }
+    .org-card.is-dragging { opacity: 0.4; }
+    .org-card.is-target { outline: 2px solid var(--fg); outline-offset: 2px; }
+    .org-thumb { aspect-ratio: 3 / 4; display: grid; place-items: center; overflow: hidden; background: var(--surface-2); border-radius: calc(var(--radius-md) - 2px); }
+    .org-thumb canvas { max-width: 100%; max-height: 100%; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); transition: transform 0.15s ease; }
+    .org-meta { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; }
+    .org-actions { display: flex; gap: 0.25rem; justify-content: space-between; }
+    .org-actions button { flex: 1; padding: 0.3rem 0; min-height: 32px; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob } from "../../lib/ui";
+    import { openPdf, thumbnail, closePdf } from "../../lib/pdfjs";
+    import { organizePdf, type PageSpec } from "../../lib/pdfOps";
+    import { prepareForEdit, baseName } from "../../lib/pdfPage";
+    import type { PDFDocumentProxy } from "pdfjs-dist";
+
+    type Item = PageSpec & { thumb?: HTMLCanvasElement };
+    const status = $("#org-status");
+    const grid = $("#org-grid");
+    let bytes: Uint8Array | null = null;
+    let name = "document.pdf";
+    let doc: PDFDocumentProxy | null = null;
+    let items: Item[] = [];
+    let original: Item[] = [];
+    let dragFrom = -1;
+
+    const icon = (d: string) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+
+    // Rotate a thumbnail and shrink it so a turned page still fits its 3:4 box.
+    function turn(c: HTMLCanvasElement, deg: number) {
+      const r = c.width / c.height;
+      const B = 3 / 4;
+      const [dw, dh] = r > B ? [1, 1 / r] : [(4 / 3) * r, 4 / 3]; // shown size, in box widths
+      const sideways = deg % 180 !== 0;
+      const k = sideways ? Math.min(1 / dh, 4 / 3 / dw) : 1;
+      c.style.transform = `rotate(${deg}deg) scale(${Math.min(k, 1.6).toFixed(3)})`;
+    }
+
+    function render() {
+      grid.replaceChildren(
+        ...items.map((item, i) => {
+          const li = document.createElement("li");
+          li.className = "org-card";
+          li.draggable = true;
+          li.dataset.i = String(i);
+          const thumb = document.createElement("div");
+          thumb.className = "org-thumb";
+          if (item.thumb) {
+            turn(item.thumb, item.rotate);
+            thumb.append(item.thumb);
+          } else thumb.textContent = "…";
+          const meta = document.createElement("div");
+          meta.className = "org-meta";
+          meta.innerHTML = `<span>${i + 1}</span><span class="z-muted">page ${item.index + 1}${item.rotate ? ` · ${item.rotate}°` : ""}</span>`;
+          const actions = document.createElement("div");
+          actions.className = "org-actions";
+          const btn = (label: string, d: string, act: string, disabled = false) =>
+            `<button type="button" class="z-btn z-btn-sm z-btn-ghost" data-act="${act}" aria-label="${label}" title="${label}" ${disabled ? "disabled" : ""}>${icon(d)}</button>`;
+          actions.innerHTML =
+            btn(`Move page ${i + 1} earlier`, "M15 6l-6 6 6 6", "left", i === 0) +
+            btn(`Rotate page ${i + 1}`, "M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7", "rot") +
+            btn(`Remove page ${i + 1}`, "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13", "del") +
+            btn(`Move page ${i + 1} later`, "M9 6l6 6-6 6", "right", i === items.length - 1);
+          li.append(thumb, meta, actions);
+          return li;
+        }),
+      );
+      $("#org-save").toggleAttribute("disabled", !items.length);
+    }
+
+    grid.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest("button[data-act]") as HTMLButtonElement | null;
+      if (!b) return;
+      const i = Number((b.closest(".org-card") as HTMLElement).dataset.i);
+      const act = b.dataset.act;
+      if (act === "rot") items[i].rotate = (items[i].rotate + 90) % 360;
+      if (act === "del") items.splice(i, 1);
+      if (act === "left" && i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]];
+      if (act === "right" && i < items.length - 1) [items[i + 1], items[i]] = [items[i], items[i + 1]];
+      render();
+      if (act === "del" && !items.length) setStatus(status, "All pages are removed. Press Start over to bring them back.", "warn");
+    });
+    grid.addEventListener("dragstart", (e) => {
+      const li = (e.target as HTMLElement).closest(".org-card") as HTMLElement | null;
+      if (!li) return;
+      dragFrom = Number(li.dataset.i);
+      li.classList.add("is-dragging");
+      e.dataTransfer!.effectAllowed = "move";
+      e.dataTransfer!.setData("text/plain", String(dragFrom));
+    });
+    grid.addEventListener("dragover", (e) => {
+      const li = (e.target as HTMLElement).closest(".org-card");
+      if (!li || dragFrom < 0) return;
+      e.preventDefault();
+      grid.querySelectorAll(".is-target").forEach((x) => x.classList.remove("is-target"));
+      li.classList.add("is-target");
+    });
+    grid.addEventListener("drop", (e) => {
+      const li = (e.target as HTMLElement).closest(".org-card") as HTMLElement | null;
+      if (!li || dragFrom < 0) return;
+      e.preventDefault();
+      const to = Number(li.dataset.i);
+      const [moved] = items.splice(dragFrom, 1);
+      items.splice(to, 0, moved);
+      dragFrom = -1;
+      render();
+    });
+    grid.addEventListener("dragend", () => {
+      dragFrom = -1;
+      grid.querySelectorAll(".is-dragging, .is-target").forEach((x) => x.classList.remove("is-dragging", "is-target"));
+    });
+
+    setupDropzone($("#org-input-zone"), $("#org-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      setStatus(status, "Opening…");
+      try {
+        bytes = await prepareForEdit(files[0]);
+        name = files[0].name;
+        await closePdf(doc);
+        doc = await openPdf(bytes);
+        original = Array.from({ length: doc.numPages }, (_, index) => ({ index, rotate: 0 }));
+        items = original.map((x) => ({ ...x }));
+        $("#org-name").textContent = `${name} · ${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`;
+        $("#org-tools").hidden = false;
+        setStatus(status, "");
+        render();
+        const thumbs: HTMLCanvasElement[] = [];
+        for (let n = 1; n <= doc.numPages; n++) {
+          const c = await thumbnail(doc, n, 150);
+          thumbs[n - 1] = c;
+          for (const it of [...items, ...original]) if (it.index === n - 1) it.thumb = c;
+          const card = grid.querySelectorAll<HTMLElement>(".org-card");
+          items.forEach((it, i) => {
+            if (it.index === n - 1) {
+              const box = card[i]?.querySelector(".org-thumb");
+              if (box) {
+                turn(c, it.rotate);
+                box.replaceChildren(c);
+              }
+            }
+          });
+        }
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    $("#org-rot-all").addEventListener("click", () => {
+      items.forEach((it) => (it.rotate = (it.rotate + 90) % 360));
+      render();
+    });
+    $("#org-reverse").addEventListener("click", () => {
+      items.reverse();
+      render();
+    });
+    $("#org-reset").addEventListener("click", () => {
+      items = original.map((x) => ({ ...x, rotate: 0 }));
+      setStatus(status, "");
+      render();
+    });
+    $("#org-save").addEventListener("click", async () => {
+      if (!bytes || !items.length) return;
+      setStatus(status, "Saving…");
+      try {
+        const out = await organizePdf(bytes, items.map(({ index, rotate }) => ({ index, rotate })));
+        downloadBlob(out, baseName(name) + "-organized.pdf", "application/pdf");
+        setStatus(status, `Saved ${items.length} page${items.length === 1 ? "" : "s"}.`, "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+  </script>
+</ToolLayout>

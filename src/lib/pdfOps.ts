@@ -165,7 +165,8 @@ export interface StampOptions {
   /** Stamp width as a share of the page's visible width (0..1). */
   widthShare: number;
   opacity: number;
-  position: Position;
+  /** One spot, or several (used to tile the stamp across the page). */
+  position: Position | Position[];
   margin: number;
   /** Extra angle in degrees, counter-clockwise, applied around the centre. */
   angle?: number;
@@ -179,26 +180,32 @@ export async function stampImage(bytes: Uint8Array, opts: StampOptions): Promise
   const img = await doc.embedPng(opts.png);
   const all = doc.getPages();
   const targets = opts.pages?.length ? opts.pages.filter((p) => p >= 1 && p <= all.length).map((p) => all[p - 1]) : all;
+  const spots = Array.isArray(opts.position) ? opts.position : [opts.position];
   for (const page of targets) {
     const vb = visibleBox(page);
     const vw = vb.rotation % 180 === 0 ? vb.width : vb.height;
     const width = vw * opts.widthShare;
     const height = (img.height / img.width) * width;
     const angle = opts.angle ?? 0;
-    if (!angle) {
-      const at = placeOnPage(vb, opts.position, { width, height }, opts.margin);
-      page.drawImage(img, { x: at.x, y: at.y, width, height, opacity: opts.opacity, rotate: degrees(at.rotate) });
-      continue;
+    for (const spot of spots) {
+      const at = placeOnPage(vb, spot, { width, height }, opts.margin);
+      if (!angle) {
+        page.drawImage(img, { x: at.x, y: at.y, width, height, opacity: opts.opacity, rotate: degrees(at.rotate) });
+        continue;
+      }
+      // Turned stamps: fit the turned outline inside the page, then draw around its centre.
+      const a = (angle * Math.PI) / 180;
+      const bw = Math.abs(width * Math.cos(a)) + Math.abs(height * Math.sin(a));
+      const bh = Math.abs(width * Math.sin(a)) + Math.abs(height * Math.cos(a));
+      const box = placeOnPage(vb, spot, { width: bw, height: bh }, opts.margin);
+      const base = (box.rotate * Math.PI) / 180;
+      const total = base + a;
+      const cx = box.x + (bw / 2) * Math.cos(base) - (bh / 2) * Math.sin(base);
+      const cy = box.y + (bw / 2) * Math.sin(base) + (bh / 2) * Math.cos(base);
+      const x = cx - (width / 2) * Math.cos(total) + (height / 2) * Math.sin(total);
+      const y = cy - (width / 2) * Math.sin(total) - (height / 2) * Math.cos(total);
+      page.drawImage(img, { x, y, width, height, opacity: opts.opacity, rotate: degrees(at.rotate + angle) });
     }
-    // Rotate around the box centre: find the centre, then step back to the corner.
-    const at = placeOnPage(vb, opts.position, { width, height }, opts.margin);
-    const total = ((at.rotate + angle) * Math.PI) / 180;
-    const base = (at.rotate * Math.PI) / 180;
-    const cx = at.x + (width / 2) * Math.cos(base) - (height / 2) * Math.sin(base);
-    const cy = at.y + (width / 2) * Math.sin(base) + (height / 2) * Math.cos(base);
-    const x = cx - (width / 2) * Math.cos(total) + (height / 2) * Math.sin(total);
-    const y = cy - (width / 2) * Math.sin(total) - (height / 2) * Math.cos(total);
-    page.drawImage(img, { x, y, width, height, opacity: opts.opacity, rotate: degrees(at.rotate + angle) });
   }
   return doc.save();
 }

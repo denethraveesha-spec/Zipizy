@@ -1,0 +1,428 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open the PDF", text: "Choose or drop the document you need to sign." },
+  { name: "Make your signature", text: "Draw it with a finger or mouse, type your name, or upload a photo of your signature." },
+  { name: "Place and save", text: "Go to the page, press Place signature, drag it into position and resize it. Then download the signed copy." },
+];
+const faqs = [
+  { question: "Is this a legally binding signature?", answer: "It adds a picture of your signature, like signing a printout. Many everyday forms accept that. Contracts that need a certified digital signature need a dedicated signing service." },
+  { question: "Is my signature saved anywhere?", answer: "No. It stays on this page and is gone when you close it. Nothing is uploaded." },
+  { question: "Can I sign more than one page?", answer: "Yes. Go to each page and press Place signature again. You can place it several times on one page too." },
+];
+---
+
+<ToolLayout
+  title="Sign PDF — Draw, Type or Upload a Signature | Zipizy"
+  description="Sign a PDF on your phone or computer. Draw, type or upload a signature and place it anywhere. Private, nothing is uploaded."
+  toolName="Sign PDF"
+  intro="Draw, type or upload a signature and place it on any page."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="z-stack">
+    <Dropzone id="sg-input" accept="application/pdf,.pdf" hint="PDF files" />
+    <p id="sg-status" class="z-status" hidden></p>
+    <div id="sg-work" class="sg-layout" hidden>
+      <div class="z-stack">
+        <div class="z-card z-stack">
+          <div class="z-label">1. Your signature</div>
+          <div class="z-tabs" role="tablist" aria-label="How to sign">
+            <button type="button" role="tab" aria-selected="true" data-mode="draw">Draw</button>
+            <button type="button" role="tab" aria-selected="false" data-mode="type">Type</button>
+            <button type="button" role="tab" aria-selected="false" data-mode="upload">Upload</button>
+          </div>
+          <div data-for="draw" class="z-stack">
+            <canvas id="sg-pad" class="sg-pad" aria-label="Signature drawing area"></canvas>
+            <div class="z-row"><button id="sg-pad-clear" type="button" class="z-btn z-btn-sm z-btn-ghost">Clear</button><span class="z-muted z-small">Sign inside the box</span></div>
+          </div>
+          <div data-for="type" class="z-stack" hidden>
+            <label class="z-field"><span>Your name</span><input id="sg-name" class="z-input" autocomplete="name" placeholder="Type your name" /></label>
+            <div class="sg-fonts" id="sg-fonts"></div>
+          </div>
+          <div data-for="upload" class="z-stack" hidden>
+            <label class="z-field"><span>Photo or scan of your signature</span><input id="sg-upload" type="file" accept="image/*" class="z-input" /></label>
+            <label class="z-check"><input type="checkbox" id="sg-white" checked /> Remove the white background</label>
+          </div>
+          <div class="z-grid-2">
+            <label class="z-field"><span>Ink colour</span>
+              <select id="sg-ink" class="z-select"><option value="#111111">Black</option><option value="#1d3fbb">Blue</option></select>
+            </label>
+            <label class="z-check sg-date"><input type="checkbox" id="sg-date" /> Add today's date below</label>
+          </div>
+          <div class="sg-sample"><canvas id="sg-sample" aria-label="Signature preview"></canvas></div>
+        </div>
+      </div>
+      <div class="z-stack">
+        <div class="z-card z-stack">
+          <div class="z-row sg-nav">
+            <span class="z-label z-grow">2. Place it</span>
+            <button id="sg-prev" type="button" class="z-btn z-btn-sm" aria-label="Previous page">‹</button>
+            <span id="sg-page" class="z-small">1 / 1</span>
+            <button id="sg-next" type="button" class="z-btn z-btn-sm" aria-label="Next page">›</button>
+          </div>
+          <div class="sg-stage" id="sg-stage">
+            <canvas id="sg-view"></canvas>
+            <div id="sg-layer" class="sg-layer"></div>
+          </div>
+          <div class="z-row">
+            <button id="sg-place" type="button" class="z-btn">Place signature on this page</button>
+            <button id="sg-save" type="button" class="z-btn z-btn-primary">Download signed PDF</button>
+          </div>
+          <p class="z-hint">Drag a signature to move it. Drag its corner to resize it.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <style is:global>
+    .sg-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 960px) { .sg-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
+    .sg-pad { width: 100%; height: 180px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: #fff; touch-action: none; cursor: crosshair; }
+    .sg-fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.5rem; }
+    .sg-fonts button { background: #fff; color: #111; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.5rem; font-size: 1.5rem; min-height: 56px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .sg-fonts button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+    .sg-date { align-self: end; }
+    .sg-sample { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); min-height: 60px; display: grid; place-items: center; padding: 0.5rem; }
+    .sg-sample canvas { max-width: 100%; max-height: 90px; }
+    .sg-nav { flex-wrap: nowrap; }
+    .sg-stage { position: relative; width: 100%; background: var(--surface-2); border-radius: var(--radius-sm); overflow: hidden; }
+    .sg-stage canvas { display: block; width: 100%; height: auto; background: #fff; }
+    .sg-layer { position: absolute; inset: 0; }
+    .sg-box { position: absolute; border: 1px dashed var(--focus); background: rgb(37 99 235 / 0.06); touch-action: none; cursor: move; }
+    .sg-box img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
+    .sg-handle { position: absolute; right: -10px; bottom: -10px; width: 22px; height: 22px; border-radius: 50%; background: var(--focus); border: 2px solid #fff; cursor: nwse-resize; touch-action: none; }
+    .sg-del { position: absolute; right: -10px; top: -10px; width: 22px; height: 22px; border-radius: 50%; background: #111; color: #fff; border: 2px solid #fff; font-size: 13px; line-height: 1; cursor: pointer; padding: 0; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, loadImage } from "../../lib/ui";
+    import { openPdf, renderPage, closePdf } from "../../lib/pdfjs";
+    import { placeImageAt } from "../../lib/pdfOps";
+    import { prepareForEdit, trimCanvas, canvasPng, baseName } from "../../lib/pdfPage";
+    import type { PDFDocumentProxy } from "pdfjs-dist";
+
+    type Placement = { page: number; left: number; top: number; width: number };
+    const status = $("#sg-status");
+    const pad = $("#sg-pad") as HTMLCanvasElement;
+    const sample = $("#sg-sample") as HTMLCanvasElement;
+    const view = $("#sg-view") as HTMLCanvasElement;
+    const layer = $("#sg-layer");
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    let bytes: Uint8Array | null = null;
+    let name = "document.pdf";
+    let doc: PDFDocumentProxy | null = null;
+    let current = 1;
+    let mode = "draw";
+    let drawn = false;
+    let uploaded: HTMLImageElement | null = null;
+    let sig: { canvas: HTMLCanvasElement; url: string } | null = null;
+    let placements: Placement[] = [];
+    let font = "'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive";
+    const fonts = [
+      "'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive",
+      "'Brush Script MT', 'Snell Roundhand', cursive",
+      "'Lucida Handwriting', 'Apple Chancery', cursive",
+      "Georgia, 'Times New Roman', serif",
+    ];
+
+    // Drawing pad
+    function sizePad() {
+      const r = pad.getBoundingClientRect();
+      const ratio = Math.min(3, window.devicePixelRatio || 1);
+      const old = drawn ? pad.toDataURL() : null;
+      pad.width = Math.max(1, Math.round(r.width * ratio));
+      pad.height = Math.max(1, Math.round(r.height * ratio));
+      const ctx = pad.getContext("2d")!;
+      ctx.scale(ratio, ratio);
+      ctx.lineCap = ctx.lineJoin = "round";
+      if (old) {
+        const img = new Image();
+        img.onload = () => ctx.drawImage(img, 0, 0, r.width, r.height);
+        img.src = old;
+      }
+    }
+    let last: { x: number; y: number } | null = null;
+    pad.addEventListener("pointerdown", (e) => {
+      pad.setPointerCapture(e.pointerId);
+      const r = pad.getBoundingClientRect();
+      last = { x: e.clientX - r.left, y: e.clientY - r.top };
+      const ctx = pad.getContext("2d")!;
+      ctx.fillStyle = v("#sg-ink");
+      ctx.beginPath();
+      ctx.arc(last.x, last.y, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    pad.addEventListener("pointermove", (e) => {
+      if (!last) return;
+      const r = pad.getBoundingClientRect();
+      const p = { x: e.clientX - r.left, y: e.clientY - r.top };
+      const ctx = pad.getContext("2d")!;
+      ctx.strokeStyle = v("#sg-ink");
+      ctx.lineWidth = e.pressure && e.pointerType === "pen" ? 1 + e.pressure * 3 : 2.4;
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      last = p;
+      drawn = true;
+    });
+    const endStroke = () => {
+      if (last) {
+        last = null;
+        updateSignature();
+      }
+    };
+    pad.addEventListener("pointerup", endStroke);
+    pad.addEventListener("pointercancel", endStroke);
+    $("#sg-pad-clear").addEventListener("click", () => {
+      pad.getContext("2d")!.clearRect(0, 0, pad.width, pad.height);
+      drawn = false;
+      updateSignature();
+    });
+
+    // Typed
+    function buildFonts() {
+      const text = v("#sg-name") || "Your name";
+      $("#sg-fonts").replaceChildren(
+        ...fonts.map((f) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.style.fontFamily = f;
+          b.textContent = text;
+          b.setAttribute("aria-pressed", String(f === font));
+          b.addEventListener("click", () => {
+            font = f;
+            buildFonts();
+            updateSignature();
+          });
+          return b;
+        }),
+      );
+    }
+    $("#sg-name").addEventListener("input", () => {
+      buildFonts();
+      updateSignature();
+    });
+
+    $("#sg-upload").addEventListener("change", async () => {
+      const f = ($("#sg-upload") as HTMLInputElement).files?.[0];
+      if (!f) return;
+      try {
+        uploaded = await loadImage(f);
+        updateSignature();
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    for (const id of ["#sg-white", "#sg-ink", "#sg-date"]) $(id).addEventListener("change", updateSignature);
+
+    document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((t) =>
+      t.addEventListener("click", () => {
+        mode = t.dataset.mode!;
+        document.querySelectorAll("[data-mode]").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+        document.querySelectorAll<HTMLElement>("[data-for]").forEach((el) => (el.hidden = el.dataset.for !== mode));
+        if (mode === "draw") requestAnimationFrame(sizePad);
+        updateSignature();
+      }),
+    );
+
+    function baseSignature(): HTMLCanvasElement | null {
+      if (mode === "draw") return drawn ? trimCanvas(pad, 8) : null;
+      if (mode === "type") {
+        const text = v("#sg-name").trim();
+        if (!text) return null;
+        const c = document.createElement("canvas");
+        const ctx = c.getContext("2d")!;
+        ctx.font = `120px ${font}`;
+        c.width = Math.ceil(ctx.measureText(text).width) + 80;
+        c.height = 220;
+        ctx.font = `120px ${font}`;
+        ctx.fillStyle = v("#sg-ink");
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 40, 110);
+        return trimCanvas(c, 8);
+      }
+      if (!uploaded) return null;
+      const c = document.createElement("canvas");
+      const scale = Math.min(1, 1400 / Math.max(uploaded.naturalWidth, uploaded.naturalHeight));
+      c.width = Math.max(1, Math.round(uploaded.naturalWidth * scale));
+      c.height = Math.max(1, Math.round(uploaded.naturalHeight * scale));
+      const ctx = c.getContext("2d")!;
+      ctx.drawImage(uploaded, 0, 0, c.width, c.height);
+      if (($("#sg-white") as HTMLInputElement).checked) {
+        const img = ctx.getImageData(0, 0, c.width, c.height);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const light = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+          // Fade paper to clear, keep ink solid, with a soft edge between.
+          d[i + 3] = light > 200 ? 0 : light > 150 ? Math.round(d[i + 3] * ((200 - light) / 50)) : d[i + 3];
+        }
+        ctx.putImageData(img, 0, 0);
+        return trimCanvas(c, 6);
+      }
+      return c;
+    }
+
+    function updateSignature() {
+      const base = baseSignature();
+      if (!base) {
+        sig = null;
+        sample.width = sample.height = 0;
+        refreshBoxes();
+        return;
+      }
+      let out = base;
+      if (($("#sg-date") as HTMLInputElement).checked) {
+        const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date());
+        const size = Math.max(18, Math.round(base.height * 0.22));
+        const c = document.createElement("canvas");
+        const ctx = c.getContext("2d")!;
+        ctx.font = `${size}px system-ui, sans-serif`;
+        const tw = ctx.measureText(date).width;
+        c.width = Math.ceil(Math.max(base.width, tw + 8));
+        c.height = base.height + Math.round(size * 1.5);
+        ctx.drawImage(base, 0, 0);
+        ctx.font = `${size}px system-ui, sans-serif`;
+        ctx.fillStyle = v("#sg-ink");
+        ctx.textBaseline = "top";
+        ctx.fillText(date, 4, base.height + Math.round(size * 0.25));
+        out = c;
+      }
+      sample.width = out.width;
+      sample.height = out.height;
+      sample.getContext("2d")!.drawImage(out, 0, 0);
+      sig = { canvas: out, url: out.toDataURL("image/png") };
+      refreshBoxes();
+    }
+
+    // Page view and placements
+    async function showPage() {
+      if (!doc) return;
+      const page = await doc.getPage(current);
+      const width = $("#sg-stage").clientWidth || 600;
+      const base = page.getViewport({ scale: 1 });
+      const c = await renderPage(page, (width / base.width) * Math.min(2, window.devicePixelRatio || 1));
+      page.cleanup();
+      view.width = c.width;
+      view.height = c.height;
+      view.getContext("2d")!.drawImage(c, 0, 0);
+      $("#sg-page").textContent = `${current} / ${doc.numPages}`;
+      ($("#sg-prev") as HTMLButtonElement).disabled = current <= 1;
+      ($("#sg-next") as HTMLButtonElement).disabled = current >= doc.numPages;
+      refreshBoxes();
+    }
+
+    function refreshBoxes() {
+      layer.replaceChildren();
+      if (!sig) return;
+      const aspect = sig.canvas.height / sig.canvas.width;
+      const stageAspect = view.height / Math.max(1, view.width);
+      placements.forEach((p, i) => {
+        if (p.page !== current) return;
+        const box = document.createElement("div");
+        box.className = "sg-box";
+        box.style.left = p.left * 100 + "%";
+        box.style.top = p.top * 100 + "%";
+        box.style.width = p.width * 100 + "%";
+        box.style.height = ((p.width * aspect) / stageAspect) * 100 + "%";
+        box.innerHTML = `<img alt="" src="${sig!.url}"><button type="button" class="sg-del" aria-label="Remove this signature">×</button><span class="sg-handle" aria-hidden="true"></span>`;
+        box.querySelector(".sg-del")!.addEventListener("click", () => {
+          placements.splice(i, 1);
+          refreshBoxes();
+        });
+        drag(box, p, aspect / stageAspect);
+        layer.append(box);
+      });
+    }
+
+    function drag(box: HTMLElement, p: Placement, hPerW: number) {
+      box.addEventListener("pointerdown", (e) => {
+        if ((e.target as HTMLElement).closest(".sg-del")) return;
+        e.preventDefault();
+        const resizing = (e.target as HTMLElement).classList.contains("sg-handle");
+        const rect = layer.getBoundingClientRect();
+        const start = { x: e.clientX, y: e.clientY, left: p.left, top: p.top, width: p.width };
+        box.setPointerCapture(e.pointerId);
+        const move = (ev: PointerEvent) => {
+          const dx = (ev.clientX - start.x) / rect.width;
+          const dy = (ev.clientY - start.y) / rect.height;
+          if (resizing) {
+            p.width = Math.min(1 - p.left, Math.max(0.04, start.width + dx));
+            if (p.top + p.width * hPerW > 1) p.width = (1 - p.top) / hPerW;
+            box.style.width = p.width * 100 + "%";
+            box.style.height = p.width * hPerW * 100 + "%";
+          } else {
+            p.left = Math.min(1 - p.width, Math.max(0, start.left + dx));
+            p.top = Math.min(1 - p.width * hPerW, Math.max(0, start.top + dy));
+            box.style.left = p.left * 100 + "%";
+            box.style.top = p.top * 100 + "%";
+          }
+        };
+        const up = () => {
+          box.removeEventListener("pointermove", move);
+          box.removeEventListener("pointerup", up);
+          box.removeEventListener("pointercancel", up);
+        };
+        box.addEventListener("pointermove", move);
+        box.addEventListener("pointerup", up);
+        box.addEventListener("pointercancel", up);
+      });
+    }
+
+    $("#sg-place").addEventListener("click", () => {
+      if (!sig) return setStatus(status, "Make your signature first: draw it, type your name or upload a picture.", "warn");
+      setStatus(status, "");
+      const hPerW = (sig.canvas.height / sig.canvas.width) / (view.height / Math.max(1, view.width));
+      const width = Math.min(0.32, 0.9 / Math.max(hPerW, 0.01) * 0.25);
+      placements.push({ page: current, left: 0.6 - width / 2 + 0.05, top: Math.min(0.8, 1 - width * hPerW - 0.05), width });
+      refreshBoxes();
+    });
+    $("#sg-prev").addEventListener("click", () => current > 1 && (current--, showPage()));
+    $("#sg-next").addEventListener("click", () => doc && current < doc.numPages && (current++, showPage()));
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (mode === "draw") sizePad();
+        showPage();
+      }, 200);
+    });
+
+    $("#sg-save").addEventListener("click", async () => {
+      if (!bytes) return;
+      if (!sig) return setStatus(status, "Make your signature first.", "warn");
+      if (!placements.length) return setStatus(status, "Press Place signature to put it on a page first.", "warn");
+      try {
+        setStatus(status, "Signing…");
+        const out = await placeImageAt(bytes, await canvasPng(sig.canvas), placements);
+        downloadBlob(out, baseName(name) + "-signed.pdf", "application/pdf");
+        setStatus(status, `Done. Signed in ${placements.length} place${placements.length === 1 ? "" : "s"}.`, "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    setupDropzone($("#sg-input-zone"), $("#sg-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      try {
+        setStatus(status, "Opening…");
+        name = files[0].name;
+        bytes = await prepareForEdit(files[0]);
+        await closePdf(doc);
+        doc = await openPdf(bytes);
+        current = 1;
+        placements = [];
+        $("#sg-work").hidden = false;
+        setStatus(status, "");
+        buildFonts();
+        requestAnimationFrame(() => {
+          sizePad();
+          showPage();
+        });
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+  </script>
+</ToolLayout>

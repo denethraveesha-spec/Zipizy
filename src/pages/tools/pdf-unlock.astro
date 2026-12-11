@@ -1,0 +1,91 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Choose the PDF", text: "Pick or drop the protected PDF." },
+  { name: "Enter its password", text: "Type the password you use to open it. Files that only block printing or copying unlock without one." },
+  { name: "Download", text: "You get a copy with no password and no limits. The original stays as it was." },
+];
+const faqs = [
+  { question: "Can this crack a password I don't know?", answer: "No. You need the password that opens the file. This tool only removes a password you already have, so you don't have to type it every time." },
+  { question: "Is the file uploaded?", answer: "No. The PDF is opened and saved again on your device." },
+  { question: "My file opens without a password but won't let me print.", answer: "That file has permission limits only. Choose it and press Unlock with the password box empty." },
+];
+---
+
+<ToolLayout
+  title="Unlock PDF — Remove a PDF Password You Know | Zipizy"
+  description="Remove the password and print or copy limits from a PDF you can open. Runs on your device, nothing is uploaded."
+  toolName="Unlock PDF"
+  intro="Remove the password from a PDF you can already open."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="un-input" accept="application/pdf,.pdf" hint="PDF files" />
+    <div class="z-card z-stack" id="un-panel" hidden>
+      <div class="z-row"><strong id="un-name" class="z-grow"></strong><span id="un-size" class="z-muted z-small"></span></div>
+      <p id="un-kind" class="z-muted z-small"></p>
+      <label class="z-field"><span>Password</span>
+        <input id="un-password" class="z-input" type="password" autocomplete="off" placeholder="Leave empty if the file opens without one" />
+      </label>
+      <div class="z-row">
+        <button id="un-run" type="button" class="z-btn z-btn-primary">Unlock and download</button>
+        <button id="un-clear" type="button" class="z-btn z-btn-ghost">Choose another file</button>
+      </div>
+    </div>
+    <p id="un-status" class="z-status" hidden></p>
+  </div>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { isEncrypted, unlockPdf } from "../../lib/pdfOps";
+    import { readBytes, baseName } from "../../lib/pdfPage";
+    const status = $("#un-status");
+    const panel = $("#un-panel");
+    const pw = $("#un-password") as HTMLInputElement;
+    let file: File | null = null;
+    let bytes: Uint8Array | null = null;
+
+    setupDropzone($("#un-input-zone"), $("#un-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      file = files[0];
+      bytes = await readBytes(file);
+      $("#un-name").textContent = file.name;
+      $("#un-size").textContent = formatBytes(file.size);
+      pw.value = "";
+      setStatus(status, "");
+      if (!(await isEncrypted(bytes))) {
+        panel.hidden = true;
+        setStatus(status, "This PDF has no password or limits, so there is nothing to remove.", "ok");
+        return;
+      }
+      $("#un-kind").textContent = "This file is protected.";
+      panel.hidden = false;
+      pw.focus();
+    });
+
+    async function run() {
+      if (!file || !bytes) return;
+      const button = $("#un-run") as HTMLButtonElement;
+      button.disabled = true;
+      setStatus(status, "Unlocking…");
+      try {
+        const out = await unlockPdf(bytes, pw.value);
+        downloadBlob(out, baseName(file.name) + "-unlocked.pdf", "application/pdf");
+        setStatus(status, "Done. The unlocked copy is in your downloads.", "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+        pw.select();
+      } finally {
+        button.disabled = false;
+      }
+    }
+    $("#un-run").addEventListener("click", run);
+    pw.addEventListener("keydown", (e) => e.key === "Enter" && run());
+    $("#un-clear").addEventListener("click", () => {
+      file = bytes = null;
+      panel.hidden = true;
+      setStatus(status, "");
+    });
+  </script>
+</ToolLayout>

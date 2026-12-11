@@ -62,3 +62,8 @@ export async function thumbnail(doc: PDFDocumentProxy, pageNumber: number, maxWi
   page.cleanup();
   return c;
 }
+
+/** Free a document opened with openPdf, including its worker. */
+export async function closePdf(doc: PDFDocumentProxy | null | undefined) {
+  if (doc) await doc.loadingTask.destroy();
+}

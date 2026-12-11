@@ -1,0 +1,183 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a PDF", text: "Choose or drop the PDF to stamp." },
+  { name: "Design the stamp", text: "Type text such as DRAFT or CONFIDENTIAL, or pick a logo. Set the size, colour, opacity, angle and position." },
+  { name: "Download", text: "Check the preview, then save the stamped copy." },
+];
+const faqs = [
+  { question: "Can I write the stamp in any language?", answer: "Yes. The text is drawn with your device's fonts, so any script works." },
+  { question: "Can I stamp only some pages?", answer: "Yes. Type the pages, such as 1-3, 7. Leave it empty for every page." },
+  { question: "Can the watermark be removed later?", answer: "A watermark is part of the page drawing, so most viewers can't remove it, but PDF editors can. For stronger protection use Tile so it covers the whole page." },
+];
+---
+
+<ToolLayout
+  title="Watermark PDF — Add Text or Logo Stamp | Zipizy"
+  description="Stamp DRAFT, CONFIDENTIAL or your logo on PDF pages. Choose size, opacity, angle and position. Runs on your device."
+  toolName="Watermark PDF"
+  intro="Stamp text such as DRAFT or CONFIDENTIAL, or a logo, on PDF pages."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="pw-layout">
+    <div class="z-stack">
+      <Dropzone id="pw-input" accept="application/pdf,.pdf" hint="PDF files" />
+      <div id="pw-panel" class="z-card z-stack" hidden>
+        <div class="z-row"><strong id="pw-name" class="z-grow"></strong></div>
+        <div class="z-tabs" role="tablist" aria-label="Stamp type">
+          <button type="button" role="tab" aria-selected="true" data-type="text">Text</button>
+          <button type="button" role="tab" aria-selected="false" data-type="logo">Logo</button>
+        </div>
+        <div data-for="text" class="z-grid-2">
+          <label class="z-field"><span>Text</span><input id="pw-text" class="z-input" value="CONFIDENTIAL" /></label>
+          <label class="z-field"><span>Colour</span><input id="pw-color" type="color" class="z-input" value="#c81e1e" /></label>
+          <label class="z-check"><input type="checkbox" id="pw-bold" checked /> Bold</label>
+        </div>
+        <label data-for="logo" class="z-field" hidden><span>Logo image</span><input id="pw-logo" type="file" accept="image/*" class="z-input" /></label>
+        <div class="z-grid-2">
+          <label class="z-field"><span>Size: <b id="pw-size-v">60</b>% of page width</span><input id="pw-size" type="range" min="5" max="100" value="60" class="z-range" /></label>
+          <label class="z-field"><span>Opacity: <b id="pw-op-v">25</b>%</span><input id="pw-op" type="range" min="5" max="100" value="25" class="z-range" /></label>
+          <label class="z-field"><span>Angle: <b id="pw-rot-v">45</b>°</span><input id="pw-rot" type="range" min="-90" max="90" step="5" value="45" class="z-range" /></label>
+          <label class="z-field"><span>Position</span>
+            <select id="pw-pos" class="z-select">
+              <option value="cc" selected>Centre</option><option value="tc">Top centre</option><option value="bc">Bottom centre</option>
+              <option value="tl">Top left</option><option value="tr">Top right</option><option value="bl">Bottom left</option><option value="br">Bottom right</option>
+              <option value="tile">Tile across the page</option>
+            </select>
+          </label>
+          <label class="z-field"><span>Pages</span><input id="pw-pages" class="z-input" placeholder="All pages, or e.g. 1-3, 5" /></label>
+        </div>
+        <div class="z-row">
+          <button id="pw-run" type="button" class="z-btn z-btn-primary">Stamp and download</button>
+          <button id="pw-clear" type="button" class="z-btn z-btn-ghost">Choose another file</button>
+        </div>
+      </div>
+      <p id="pw-status" class="z-status" hidden></p>
+    </div>
+    <div class="z-stack" id="pw-prev-wrap" hidden>
+      <div class="z-label">Preview of the first stamped page</div>
+      <canvas id="pw-preview" class="z-preview pw-preview" aria-label="Preview"></canvas>
+    </div>
+  </div>
+  <style>
+    .pw-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { .pw-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .pw-preview { max-height: 560px; background: #fff; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, loadImage } from "../../lib/ui";
+    import { stampImage, parsePageRange, type Position } from "../../lib/pdfOps";
+    import { prepareForEdit, previewInto, textImage, canvasPng, baseName } from "../../lib/pdfPage";
+    import { PDFDocument } from "@cantoo/pdf-lib";
+    const status = $("#pw-status");
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    let bytes: Uint8Array | null = null;
+    let total = 1;
+    let name = "document.pdf";
+    let type = "text";
+    let logoPng: Uint8Array | null = null;
+    let timer = 0;
+
+    for (const [i, o] of [["#pw-size", "#pw-size-v"], ["#pw-op", "#pw-op-v"], ["#pw-rot", "#pw-rot-v"]]) $(i).addEventListener("input", () => ($(o).textContent = v(i)));
+    document.querySelectorAll<HTMLButtonElement>("[data-type]").forEach((t) =>
+      t.addEventListener("click", () => {
+        type = t.dataset.type!;
+        document.querySelectorAll("[data-type]").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+        document.querySelectorAll<HTMLElement>("[data-for]").forEach((el) => (el.hidden = el.dataset.for !== type));
+        later();
+      }),
+    );
+    $("#pw-logo").addEventListener("change", async () => {
+      const f = ($("#pw-logo") as HTMLInputElement).files?.[0];
+      if (!f) return;
+      try {
+        const img = await loadImage(f);
+        const c = document.createElement("canvas");
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+        logoPng = await canvasPng(c);
+        later();
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    async function stamp(): Promise<Uint8Array> {
+      if (!bytes) throw new Error("Choose a PDF first.");
+      let png: Uint8Array;
+      if (type === "text") {
+        const text = v("#pw-text").trim();
+        if (!text) throw new Error("Type the text for the stamp.");
+        png = (await textImage(text, { size: 160, color: v("#pw-color"), weight: ($("#pw-bold") as HTMLInputElement).checked ? "800" : "400" })).png;
+      } else {
+        if (!logoPng) throw new Error("Choose a logo image.");
+        png = logoPng;
+      }
+      const tile = v("#pw-pos") === "tile";
+      const share = Number(v("#pw-size")) / 100;
+      return stampImage(bytes, {
+        png,
+        widthShare: tile ? Math.min(share, 0.3) : share,
+        opacity: Number(v("#pw-op")) / 100,
+        position: tile ? (["tl", "tc", "tr", "cl", "cc", "cr", "bl", "bc", "br"] as Position[]) : (v("#pw-pos") as Position),
+        margin: tile ? 24 : 36,
+        angle: Number(v("#pw-rot")),
+        pages: parsePageRange(v("#pw-pages"), total),
+      });
+    }
+
+    async function refresh() {
+      if (!bytes) return;
+      try {
+        const out = await stamp();
+        const first = parsePageRange(v("#pw-pages"), total)[0];
+        await previewInto($("#pw-preview") as HTMLCanvasElement, out, first, 520);
+        $("#pw-prev-wrap").hidden = false;
+        setStatus(status, "");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    }
+    const later = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(refresh, 300);
+    };
+    for (const id of ["#pw-text", "#pw-color", "#pw-size", "#pw-op", "#pw-rot", "#pw-pages"]) $(id).addEventListener("input", later);
+    for (const id of ["#pw-pos", "#pw-bold"]) $(id).addEventListener("change", later);
+
+    setupDropzone($("#pw-input-zone"), $("#pw-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      try {
+        name = files[0].name;
+        bytes = await prepareForEdit(files[0]);
+        total = (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount();
+        $("#pw-name").textContent = `${name} · ${total} page${total === 1 ? "" : "s"}`;
+        $("#pw-panel").hidden = false;
+        refresh();
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#pw-run").addEventListener("click", async () => {
+      try {
+        setStatus(status, "Stamping…");
+        const out = await stamp();
+        downloadBlob(out, baseName(name) + "-watermarked.pdf", "application/pdf");
+        setStatus(status, "Done. The stamped copy is in your downloads.", "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#pw-clear").addEventListener("click", () => {
+      bytes = null;
+      $("#pw-panel").hidden = true;
+      $("#pw-prev-wrap").hidden = true;
+      setStatus(status, "");
+    });
+  </script>
+</ToolLayout>

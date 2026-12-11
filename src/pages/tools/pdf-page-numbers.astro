@@ -1,0 +1,144 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a PDF", text: "Choose or drop the PDF you want to number." },
+  { name: "Pick a style", text: "Choose where the number goes, how it reads, the size and the first number." },
+  { name: "Download", text: "Check the preview and save the numbered copy." },
+];
+const faqs = [
+  { question: "Can I leave the cover page without a number?", answer: "Yes. Tick Skip the first page and numbering starts on page two." },
+  { question: "Can I write the label in my own language?", answer: "Yes. Choose Custom and type, for example, “Página {n}”. {n} becomes the page number and {total} the last number." },
+  { question: "Do turned pages get the number in the right place?", answer: "Yes. Pages that are rotated get the number where you see it, not sideways." },
+];
+---
+
+<ToolLayout
+  title="Add Page Numbers to PDF — Free, Private | Zipizy"
+  description="Number the pages of a PDF with your choice of position, style and starting number. Runs on your device."
+  toolName="Add page numbers"
+  intro="Number PDF pages with your choice of position and style."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="pn-layout">
+    <div class="z-stack">
+      <Dropzone id="pn-input" accept="application/pdf,.pdf" hint="PDF files" />
+      <div id="pn-panel" class="z-card z-stack" hidden>
+        <div class="z-row"><strong id="pn-name" class="z-grow"></strong></div>
+        <div class="z-grid-2">
+          <label class="z-field"><span>Position</span>
+            <select id="pn-pos" class="z-select">
+              <option value="bc" selected>Bottom centre</option><option value="br">Bottom right</option><option value="bl">Bottom left</option>
+              <option value="tc">Top centre</option><option value="tr">Top right</option><option value="tl">Top left</option>
+            </select>
+          </label>
+          <label class="z-field"><span>Style</span>
+            <select id="pn-style" class="z-select">
+              <option value="{n}">1</option><option value="Page {n}">Page 1</option><option value="Page {n} of {total}">Page 1 of 9</option>
+              <option value="{n} / {total}">1 / 9</option><option value="- {n} -">- 1 -</option><option value="custom">Custom…</option>
+            </select>
+          </label>
+          <label class="z-field" id="pn-custom-wrap" hidden><span>Custom label</span><input id="pn-custom" class="z-input" value="Page {n}" /></label>
+          <label class="z-field"><span>First number</span><input id="pn-start" class="z-input" type="number" min="0" value="1" /></label>
+          <label class="z-field"><span>Text size</span>
+            <select id="pn-size" class="z-select"><option value="9">Small</option><option value="11" selected>Medium</option><option value="14">Large</option></select>
+          </label>
+          <label class="z-field"><span>Distance from edge</span>
+            <select id="pn-margin" class="z-select"><option value="18">Close</option><option value="30" selected>Normal</option><option value="48">Far</option></select>
+          </label>
+        </div>
+        <label class="z-check"><input type="checkbox" id="pn-skip" /> Skip the first page (cover)</label>
+        <div class="z-row">
+          <button id="pn-run" type="button" class="z-btn z-btn-primary">Add numbers and download</button>
+          <button id="pn-clear" type="button" class="z-btn z-btn-ghost">Choose another file</button>
+        </div>
+      </div>
+      <p id="pn-status" class="z-status" hidden></p>
+    </div>
+    <div class="z-stack" id="pn-prev-wrap" hidden>
+      <div class="z-label">Preview of page <span id="pn-prev-n">1</span></div>
+      <canvas id="pn-preview" class="z-preview pn-preview" aria-label="Preview"></canvas>
+    </div>
+  </div>
+  <style>
+    .pn-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { .pn-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .pn-preview { max-height: 560px; background: #fff; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob } from "../../lib/ui";
+    import { addPageNumbers, type Position } from "../../lib/pdfOps";
+    import { prepareForEdit, previewInto, textImage, baseName } from "../../lib/pdfPage";
+    const status = $("#pn-status");
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    let bytes: Uint8Array | null = null;
+    let name = "document.pdf";
+    let timer = 0;
+
+    const options = () => {
+      const style = v("#pn-style");
+      return {
+        position: v("#pn-pos") as Position,
+        format: style === "custom" ? v("#pn-custom") || "{n}" : style,
+        start: Math.max(0, Math.floor(Number(v("#pn-start")) || 0)),
+        fontSize: Number(v("#pn-size")),
+        margin: Number(v("#pn-margin")),
+        skipFirst: ($("#pn-skip") as HTMLInputElement).checked,
+        fallbackImage: (text: string) => textImage(text, { size: 72, weight: "400", color: "#1a1a1a" }),
+      };
+    };
+
+    async function refresh() {
+      if (!bytes) return;
+      try {
+        const out = await addPageNumbers(bytes, options());
+        const n = options().skipFirst ? 2 : 1;
+        $("#pn-prev-n").textContent = String(n);
+        await previewInto($("#pn-preview") as HTMLCanvasElement, out, n, 520);
+        $("#pn-prev-wrap").hidden = false;
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    }
+    const later = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(refresh, 250);
+    };
+    for (const id of ["#pn-pos", "#pn-style", "#pn-size", "#pn-margin", "#pn-skip"]) $(id).addEventListener("change", later);
+    for (const id of ["#pn-custom", "#pn-start"]) $(id).addEventListener("input", later);
+    $("#pn-style").addEventListener("change", () => ($("#pn-custom-wrap").hidden = v("#pn-style") !== "custom"));
+
+    setupDropzone($("#pn-input-zone"), $("#pn-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a PDF file." : "", "error");
+      try {
+        name = files[0].name;
+        bytes = await prepareForEdit(files[0]);
+        $("#pn-name").textContent = name;
+        $("#pn-panel").hidden = false;
+        setStatus(status, "");
+        refresh();
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#pn-run").addEventListener("click", async () => {
+      if (!bytes) return;
+      try {
+        setStatus(status, "Numbering…");
+        const out = await addPageNumbers(bytes, options());
+        downloadBlob(out, baseName(name) + "-numbered.pdf", "application/pdf");
+        setStatus(status, "Done. The numbered copy is in your downloads.", "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#pn-clear").addEventListener("click", () => {
+      bytes = null;
+      $("#pn-panel").hidden = true;
+      $("#pn-prev-wrap").hidden = true;
+      setStatus(status, "");
+    });
+  </script>
+</ToolLayout>
