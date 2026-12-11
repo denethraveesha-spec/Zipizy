@@ -87,8 +87,8 @@ const { accept, format, fileLabel, outputName } = Astro.props;
   }
 
   .status.error {
-    color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
   }
 
   .status.ok {
@@ -159,7 +159,7 @@ const { accept, format, fileLabel, outputName } = Astro.props;
   }
 
   :global(.itp-item .itp-detail.itp-error) {
-    color: var(--color-accent);
+    color: var(--color-danger);
   }
 
   :global(.itp-item .itp-btn) {
@@ -184,8 +184,8 @@ const { accept, format, fileLabel, outputName } = Astro.props;
   }
 
   :global(.itp-item .itp-btn.itp-remove:hover) {
-    border-color: var(--color-accent);
-    color: var(--color-accent);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
   }
 
   .actions {

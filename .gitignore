@@ -26,7 +26,6 @@ pnpm-debug.log*
 # local tooling and releases
 .env.*
 !.env.example
-.claude/
 .vscode/
 release/
 *.log

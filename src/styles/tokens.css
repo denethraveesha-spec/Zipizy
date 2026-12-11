@@ -1,65 +1,97 @@
+/*
+ * Zipizy design tokens. Monochrome surfaces with colour reserved for status.
+ * Older pages use --color-primary, --color-accent, --bg-* and --text-*; those
+ * names stay as aliases so every page follows the theme.
+ */
 :root {
-  /* Brand */
-  --color-primary: #5b4fe9; /* Electric Indigo */
-  --color-accent: #ff6b4a; /* Vivid Coral */
-  --color-success: #14b8a6; /* Mint Teal */
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f6f6f6;
+  --surface-2: #ececec;
+  --line: #e4e4e4;
+  --line-strong: #cfcfcf;
+  --fg: #0a0a0a;
+  --fg-muted: #616161;
+  --fg-subtle: #8a8a8a;
+  --invert-bg: #0a0a0a;
+  --invert-fg: #ffffff;
+  --ok: #15803d;
+  --warn: #a16207;
+  --danger: #c81e1e;
+  --focus: #2563eb;
 
-  /* Neutrals (light) */
-  --bg-primary: #ffffff;
-  --bg-secondary: #f5f6fa;
-  --text-primary: #14151a;
-  --text-secondary: #5c5f6b;
-  --border: #e5e7ef;
-
-  /* Derived */
-  --color-primary-contrast: #ffffff;
-  --color-accent-contrast: #ffffff;
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
   --radius-lg: 16px;
-  --shadow-sm: 0 1px 2px rgba(20, 21, 26, 0.06);
-  --shadow-md: 0 4px 16px rgba(20, 21, 26, 0.08);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.18);
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
-    sans-serif;
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sidebar-w: 260px;
+  --bottom-nav-h: 64px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-primary: #7c72ff;
-    --color-accent: #ff8566;
-    --color-success: #2dd4bf;
-
-    --bg-primary: #0f1117;
-    --bg-secondary: #1a1d27;
-    --text-primary: #f2f3f7;
-    --text-secondary: #9297a6;
-    --border: #2a2e3b;
-
-    --color-primary-contrast: #0f1117;
-    --color-accent-contrast: #0f1117;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface-2: #1d1d1d;
+    --line: #262626;
+    --line-strong: #3a3a3a;
+    --fg: #f5f5f5;
+    --fg-muted: #a3a3a3;
+    --fg-subtle: #737373;
+    --invert-bg: #f5f5f5;
+    --invert-fg: #0a0a0a;
+    --ok: #4ade80;
+    --warn: #facc15;
+    --danger: #f87171;
+    --focus: #60a5fa;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.7);
   }
 }
 
 :root[data-theme="dark"] {
-  --color-primary: #7c72ff;
-  --color-accent: #ff8566;
-  --color-success: #2dd4bf;
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface-2: #1d1d1d;
+  --line: #262626;
+  --line-strong: #3a3a3a;
+  --fg: #f5f5f5;
+  --fg-muted: #a3a3a3;
+  --fg-subtle: #737373;
+  --invert-bg: #f5f5f5;
+  --invert-fg: #0a0a0a;
+  --ok: #4ade80;
+  --warn: #facc15;
+  --danger: #f87171;
+  --focus: #60a5fa;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.7);
+}
 
-  --bg-primary: #0f1117;
-  --bg-secondary: #1a1d27;
-  --text-primary: #f2f3f7;
-  --text-secondary: #9297a6;
-  --border: #2a2e3b;
-
-  --color-primary-contrast: #0f1117;
-  --color-accent-contrast: #0f1117;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+/* Aliases for pages written against the first design. */
+:root {
+  --bg-primary: var(--bg);
+  --bg-secondary: var(--surface);
+  --text-primary: var(--fg);
+  --text-secondary: var(--fg-muted);
+  --border: var(--line);
+  --color-primary: var(--fg);
+  --color-primary-contrast: var(--invert-fg);
+  --color-accent: var(--invert-bg);
+  --color-accent-contrast: var(--invert-fg);
+  --color-success: var(--ok);
+  --color-danger: var(--danger);
 }
 
 * {
@@ -72,15 +104,28 @@ body {
   padding: 0;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--bg-primary);
-  color: var(--text-primary);
+  background: var(--bg);
+  color: var(--fg);
   font-family: var(--font-sans);
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 a {
-  color: var(--color-primary);
+  color: var(--fg);
 }
 
 button,
@@ -88,16 +133,41 @@ input,
 select,
 textarea {
   font-family: inherit;
+  font-size: inherit;
+  color: inherit;
 }
+
 a:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 4px;
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
+
 img,
-canvas {
+canvas,
+video {
   max-width: 100%;
 }
+
+::selection {
+  background: var(--invert-bg);
+  color: var(--invert-fg);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
