@@ -141,7 +141,7 @@ export function stripJpeg(bytes: Uint8Array): Uint8Array {
   if (offset < bytes.length) out.push(bytes.subarray(offset));
   let total = 0;
   for (const part of out) total += part.length;
-  let result = new Uint8Array(total);
+  let result: Uint8Array = new Uint8Array(total);
   let p = 0;
   for (const part of out) {
     result.set(part, p);

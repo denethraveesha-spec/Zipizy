@@ -1,5 +1,5 @@
 /** PDF document information: read, edit and remove. */
-import { PDFDocument, PDFName } from "@cantoo/pdf-lib";
+import { PDFDocument, PDFName, type PDFDict } from "@cantoo/pdf-lib";
 
 export interface PdfInfo {
   title: string;
@@ -55,7 +55,8 @@ export interface PdfEdit {
 
 export async function writePdfInfo(bytes: Uint8Array, edit: PdfEdit): Promise<Uint8Array> {
   const doc = await open(bytes);
-  const info = doc.getInfoDict();
+  // pdf-lib keeps getInfoDict private; it's the only way to remove a single field.
+  const info = (doc as unknown as { getInfoDict(): PDFDict }).getInfoDict();
   const set = (key: string, value: string, setter: (v: string) => void) => {
     if (value.trim()) setter(value.trim());
     else info.delete(PDFName.of(key));

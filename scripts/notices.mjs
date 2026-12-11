@@ -34,5 +34,8 @@ for (const [folder, metadata] of Object.entries(lock.packages)) {
       "\n```\n";
   }
 }
+// Data files that are not npm packages.
+output +=
+  "\n## EFF large wordlist (src/data/eff-large-wordlist.txt)\n\nUsed by the password generator for passphrases. Copyright Electronic Frontier Foundation, licensed under the Creative Commons Attribution 3.0 United States license (CC BY 3.0 US): https://creativecommons.org/licenses/by/3.0/us/\n\n## Tesseract English language data (@tesseract.js-data/eng)\n\nTrained data from the Tesseract OCR project, licensed under the Apache License 2.0. Other OCR languages are downloaded on request from the same project's published data.\n";
 fs.writeFileSync("THIRD_PARTY_NOTICES.md", output);
 console.log("Third-party notices generated.");
