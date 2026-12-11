@@ -1,0 +1,83 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { tools } from "../data/tools";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+// Which tools can take which kind of shared file, best first.
+const byKind: Record<string, string[]> = {
+  pdf: ["pdf-merge", "pdf-compress", "pdf-organize", "pdf-sign", "pdf-to-image", "pdf-split", "pdf-page-numbers", "pdf-watermark", "pdf-unlock", "pdf-protect", "ocr", "metadata"],
+  image: ["image-compress", "image-resize", "image-convert", "image-crop", "jpg-to-pdf", "image-watermark", "collage", "qr-scanner", "ocr", "document-scanner", "metadata"],
+  video: ["video-compress", "media-trim", "video-to-gif", "audio-convert"],
+  audio: ["audio-convert", "media-trim"],
+  zip: ["zip"],
+  office: ["metadata"],
+  other: ["zip", "metadata"],
+};
+const toolInfo = Object.fromEntries(tools.map((t) => [t.id, { name: t.name, description: t.description, href: base + t.path }]));
+const data = { byKind, toolInfo };
+---
+
+<Layout title="Shared files | Zipizy" description="Choose a tool for the files you shared to Zipizy.">
+  <main class="share">
+    <h1>What would you like to do?</h1>
+    <p id="share-files" class="z-muted">Looking for the files you shared…</p>
+    <div id="share-tools" class="share-grid"></div>
+    <p id="share-none" class="z-muted" hidden>No shared files are waiting. Share a file to Zipizy from another app, or <a href={base + "/"}>pick a tool</a>.</p>
+  </main>
+  <script type="application/json" id="share-data" set:html={JSON.stringify(data)} />
+  <style is:global>
+    .share { max-width: 860px; margin: 0 auto; padding: 2rem; display: grid; gap: 1rem; box-sizing: border-box; width: 100%; }
+    .share h1 { margin: 0; font-size: 1.6rem; }
+    .share-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.6rem; }
+    .share-grid a { display: grid; gap: 0.25rem; padding: 0.85rem 0.95rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: inherit; text-decoration: none; }
+    .share-grid a:hover { border-color: var(--line-strong); }
+    .share-grid span { color: var(--fg-muted); font-size: 0.88rem; }
+    @media (max-width: 640px) { .share { padding: 1.25rem 1rem; } }
+  </style>
+  <script>
+    import { peekSharedFiles } from "../lib/share";
+    import { formatBytes } from "../lib/ui";
+    const { byKind, toolInfo } = JSON.parse(document.getElementById("share-data")!.textContent!) as {
+      byKind: Record<string, string[]>;
+      toolInfo: Record<string, { name: string; description: string; href: string }>;
+    };
+    function kindOf(f: File) {
+      const n = f.name.toLowerCase();
+      if (f.type === "application/pdf" || n.endsWith(".pdf")) return "pdf";
+      if (f.type.startsWith("image/") || /\.(heic|heif)$/.test(n)) return "image";
+      if (f.type.startsWith("video/") || /\.(mkv|mov)$/.test(n)) return "video";
+      if (f.type.startsWith("audio/")) return "audio";
+      if (/\.zip$/.test(n) || f.type.includes("zip")) return "zip";
+      if (/\.(docx|xlsx|pptx)$/.test(n)) return "office";
+      return "other";
+    }
+    (async () => {
+      const files = await peekSharedFiles();
+      const list = document.getElementById("share-files")!;
+      if (!files.length) {
+        list.hidden = true;
+        document.getElementById("share-none")!.hidden = false;
+        return;
+      }
+      const total = files.reduce((t, f) => t + f.size, 0);
+      list.textContent = files.length === 1 ? `${files[0].name} (${formatBytes(total)})` : `${files.length} files (${formatBytes(total)})`;
+      const kinds = [...new Set(files.map(kindOf))];
+      // Tools that suit every shared file come first; with mixed files, offer what fits any of them.
+      const all = kinds.map((k) => byKind[k] || []);
+      let ids = all.reduce((a, b) => a.filter((x) => b.includes(x)));
+      if (!ids.length) ids = ["zip"];
+      const grid = document.getElementById("share-tools")!;
+      for (const id of ids) {
+        const t = toolInfo[id];
+        if (!t) continue;
+        const a = document.createElement("a");
+        a.href = t.href + "?shared=1";
+        const s = document.createElement("strong");
+        s.textContent = t.name;
+        const d = document.createElement("span");
+        d.textContent = t.description;
+        a.append(s, d);
+        grid.append(a);
+      }
+    })();
+  </script>
+</Layout>
