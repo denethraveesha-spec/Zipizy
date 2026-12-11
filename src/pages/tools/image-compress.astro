@@ -1,0 +1,25 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import ImageBatch from "../../components/ImageBatch.astro";
+const howTo = [
+  { name: "Add photos", text: "Choose or drop one or many images. iPhone HEIC photos work too." },
+  { name: "Pick how small", text: "Use the quality slider, or ask for a file size such as 200 KB for an upload form." },
+  { name: "Download", text: "Save each image, or all of them as one ZIP." },
+];
+const faqs = [
+  { question: "How much smaller will my photos get?", answer: "Phone photos usually shrink by 70–90% at 75% quality and 1920 px, with no visible difference on screens." },
+  { question: "Is the photo's location removed?", answer: "Yes. Compressed copies don't keep EXIF details such as GPS location or camera model." },
+  { question: "Why did a PNG become a JPEG?", answer: "PNG files can't be compressed with a quality setting. Choose WebP to keep transparency at a small size." },
+];
+---
+
+<ToolLayout
+  title="Compress Images — Reduce JPG, PNG, WebP & HEIC File Size | Zipizy"
+  description="Make photos smaller by quality or to an exact size like 100 KB or 1 MB. Batch compress JPG, PNG, WebP and HEIC on your device, with no upload."
+  toolName="Image compressor"
+  intro="Make photos smaller for email, web forms and sharing, many at once."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <ImageBatch mode="compress" />
+</ToolLayout>

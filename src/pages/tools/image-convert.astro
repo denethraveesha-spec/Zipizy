@@ -1,0 +1,25 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import ImageBatch from "../../components/ImageBatch.astro";
+const howTo = [
+  { name: "Add images", text: "HEIC, PNG, JPG, WebP, GIF, BMP and AVIF are supported." },
+  { name: "Pick a format", text: "JPEG for photos, PNG for screenshots and transparency, WebP or AVIF for the web." },
+  { name: "Download", text: "Save each image, or all of them as one ZIP." },
+];
+const faqs = [
+  { question: "How do I convert iPhone HEIC photos to JPG?", answer: "Add the HEIC photos and choose JPEG. They are converted on your device." },
+  { question: "What happens to transparency?", answer: "PNG, WebP and AVIF keep it. JPEG has no transparency, so those areas are filled with the background colour you choose." },
+  { question: "Why is AVIF greyed out?", answer: "Some browsers can show AVIF but can't create it. Try Chrome, Edge or the desktop app." },
+];
+---
+
+<ToolLayout
+  title="Image Converter — HEIC to JPG, PNG to JPG, WebP, AVIF | Zipizy"
+  description="Convert images between JPG, PNG, WebP and AVIF, including iPhone HEIC photos. Batch convert on your device with no upload."
+  toolName="Image converter"
+  intro="Convert HEIC, PNG, JPG, WebP and more, many at once."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <ImageBatch mode="convert" />
+</ToolLayout>

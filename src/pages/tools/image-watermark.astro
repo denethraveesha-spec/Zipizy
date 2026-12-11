@@ -1,0 +1,221 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Add images", text: "Choose or drop one or many images." },
+  { name: "Design the watermark", text: "Type text or pick a logo, then set the size, position, opacity and angle. The preview shows the first image." },
+  { name: "Apply and download", text: "Every image gets the same watermark, scaled to its size." },
+];
+const faqs = [
+  { question: "Can I use my logo?", answer: "Yes. Choose Logo and pick a PNG with a transparent background for the cleanest look." },
+  { question: "What does Tile do?", answer: "It repeats the watermark across the whole image, which makes it much harder to crop out." },
+];
+---
+
+<ToolLayout
+  title="Add Watermark to Photos — Text or Logo, Batch | Zipizy"
+  description="Add a text or logo watermark to many photos at once. Set position, size, opacity, angle or tile it across the image. Runs on your device."
+  toolName="Watermark images"
+  intro="Add a text or logo watermark to many photos at once."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="wm-layout">
+    <div class="z-stack">
+      <Dropzone id="wm-input" accept="image/*,.heic,.heif" multiple hint="JPEG, PNG, WebP, HEIC" />
+      <div class="z-card z-stack" id="wm-options">
+        <div class="z-tabs" role="tablist" aria-label="Watermark type">
+          <button type="button" role="tab" aria-selected="true" data-type="text">Text</button>
+          <button type="button" role="tab" aria-selected="false" data-type="logo">Logo</button>
+        </div>
+        <div data-for="text" class="z-grid-2">
+          <label class="z-field wm-wide"><span>Text</span><input id="wm-text" class="z-input" value="© Your Name" /></label>
+          <label class="z-field"><span>Colour</span><input id="wm-color" type="color" class="z-input wm-color" value="#ffffff" /></label>
+          <label class="z-check"><input type="checkbox" id="wm-shadow" checked /> Soft shadow</label>
+        </div>
+        <label data-for="logo" class="z-field" hidden><span>Logo image</span><input id="wm-logo" type="file" accept="image/*" class="z-input" /></label>
+        <div class="z-grid-2">
+          <label class="z-field"><span>Size: <b id="wm-size-v">20</b>% of width</span><input id="wm-size" type="range" min="3" max="80" value="20" class="z-range" /></label>
+          <label class="z-field"><span>Opacity: <b id="wm-op-v">60</b>%</span><input id="wm-op" type="range" min="5" max="100" value="60" class="z-range" /></label>
+          <label class="z-field"><span>Angle: <b id="wm-rot-v">0</b>°</span><input id="wm-rot" type="range" min="-90" max="90" value="0" class="z-range" /></label>
+          <label class="z-field"><span>Position</span>
+            <select id="wm-pos" class="z-select">
+              <option value="br">Bottom right</option><option value="bc">Bottom centre</option><option value="bl">Bottom left</option>
+              <option value="cc">Centre</option><option value="tr">Top right</option><option value="tc">Top centre</option><option value="tl">Top left</option>
+              <option value="tile">Tile across the image</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <p id="wm-status" class="z-status" hidden></p>
+      <div class="z-row" id="wm-actions" hidden>
+        <button id="wm-run" type="button" class="z-btn z-btn-primary">Apply and download</button>
+        <button id="wm-clear" type="button" class="z-btn z-btn-ghost">Clear</button>
+        <span id="wm-count" class="z-muted z-small"></span>
+      </div>
+    </div>
+    <div class="z-stack">
+      <div class="z-label">Preview</div>
+      <canvas id="wm-preview" class="z-preview wm-preview" width="800" height="500" aria-label="Watermark preview"></canvas>
+    </div>
+  </div>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, canvasToBlob, renameExtension, loadImage } from "../../lib/ui";
+    import { decodeFile, makeCanvas, keepType, extensionFor, zipBlobs, canEncode, type Decoded } from "../../lib/imageIO";
+    const preview = $("#wm-preview") as HTMLCanvasElement;
+    const status = $("#wm-status");
+    let files: File[] = [];
+    let first: Decoded | null = null;
+    let logo: HTMLImageElement | null = null;
+    let type = "text";
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    for (const [i, o] of [["#wm-size", "#wm-size-v"], ["#wm-op", "#wm-op-v"], ["#wm-rot", "#wm-rot-v"]]) {
+      $(i).addEventListener("input", () => ($(o).textContent = v(i)));
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-type]").forEach((t) =>
+      t.addEventListener("click", () => {
+        type = t.dataset.type!;
+        document.querySelectorAll("[data-type]").forEach((x) => x.setAttribute("aria-selected", String(x === t)));
+        document.querySelectorAll<HTMLElement>("[data-for]").forEach((el) => (el.hidden = el.dataset.for !== type));
+        draw();
+      }),
+    );
+
+    function stamp(ctx: CanvasRenderingContext2D, w: number, h: number) {
+      const size = (Number(v("#wm-size")) / 100) * w;
+      const angle = (Number(v("#wm-rot")) * Math.PI) / 180;
+      const pos = v("#wm-pos");
+      const margin = Math.round(Math.min(w, h) * 0.03);
+      ctx.save();
+      ctx.globalAlpha = Number(v("#wm-op")) / 100;
+      let mw: number;
+      let mh: number;
+      let paint: () => void;
+      if (type === "logo") {
+        if (!logo) return ctx.restore();
+        mw = size;
+        mh = (logo.naturalHeight / logo.naturalWidth) * size;
+        const img = logo;
+        paint = () => ctx.drawImage(img, -mw / 2, -mh / 2, mw, mh);
+      } else {
+        const text = v("#wm-text") || " ";
+        let font = Math.max(8, size / 4);
+        ctx.font = `600 ${font}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        const measured = ctx.measureText(text).width;
+        font = Math.max(6, (font * size) / Math.max(1, measured));
+        ctx.font = `600 ${font}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+        mw = ctx.measureText(text).width;
+        mh = font;
+        ctx.fillStyle = v("#wm-color");
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        if (($("#wm-shadow") as HTMLInputElement).checked) {
+          ctx.shadowColor = "rgba(0,0,0,0.45)";
+          ctx.shadowBlur = font / 6;
+        }
+        paint = () => ctx.fillText(text, 0, 0);
+      }
+      const place = (cx: number, cy: number) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        paint();
+        ctx.restore();
+      };
+      if (pos === "tile") {
+        const stepX = mw * 1.8;
+        const stepY = Math.max(mh * 3, mw * 0.6);
+        for (let y = -h; y < h * 2; y += stepY) for (let x = -w; x < w * 2; x += stepX) place(x + ((y / stepY) % 2 ? stepX / 2 : 0), y);
+      } else {
+        const bw = Math.abs(mw * Math.cos(angle)) + Math.abs(mh * Math.sin(angle));
+        const bh = Math.abs(mw * Math.sin(angle)) + Math.abs(mh * Math.cos(angle));
+        const cx = pos[1] === "l" ? margin + bw / 2 : pos[1] === "r" ? w - margin - bw / 2 : w / 2;
+        const cy = pos[0] === "t" ? margin + bh / 2 : pos[0] === "b" ? h - margin - bh / 2 : h / 2;
+        place(cx, cy);
+      }
+      ctx.restore();
+    }
+
+    function draw() {
+      const ctx = preview.getContext("2d")!;
+      if (!first) {
+        ctx.fillStyle = "#888";
+        ctx.fillRect(0, 0, preview.width, preview.height);
+        stamp(ctx, preview.width, preview.height);
+        return;
+      }
+      const scale = Math.min(1, 1200 / Math.max(first.width, first.height));
+      preview.width = Math.round(first.width * scale);
+      preview.height = Math.round(first.height * scale);
+      ctx.drawImage(first.source, 0, 0, preview.width, preview.height);
+      stamp(ctx, preview.width, preview.height);
+    }
+
+    $("#wm-options").addEventListener("input", draw);
+    $("#wm-logo").addEventListener("change", async (e) => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (!f) return;
+      try {
+        logo = await loadImage(f);
+        draw();
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    setupDropzone($("#wm-input-zone"), $("#wm-input") as HTMLInputElement, async (added) => {
+      if (!added.length) return setStatus(status, "Choose image files.", "error");
+      files.push(...added);
+      $("#wm-actions").hidden = false;
+      $("#wm-count").textContent = `${files.length} image${files.length === 1 ? "" : "s"}`;
+      if (!first) {
+        try {
+          first = await decodeFile(files[0]);
+        } catch (error) {
+          setStatus(status, (error as Error).message, "error");
+        }
+      }
+      draw();
+    });
+    $("#wm-clear").addEventListener("click", () => {
+      files = [];
+      first?.close();
+      first = null;
+      $("#wm-actions").hidden = true;
+      draw();
+    });
+    $("#wm-run").addEventListener("click", async () => {
+      if (type === "logo" && !logo) return setStatus(status, "Choose a logo image first.", "error");
+      const out: { name: string; blob: Blob }[] = [];
+      for (const [i, f] of files.entries()) {
+        setStatus(status, `Working on ${i + 1} of ${files.length}…`);
+        try {
+          const img = await decodeFile(f);
+          const c = makeCanvas(img.width, img.height);
+          const ctx = c.getContext("2d")!;
+          ctx.drawImage(img.source, 0, 0);
+          img.close();
+          stamp(ctx, c.width, c.height);
+          let t = keepType(f);
+          if (!(await canEncode(t))) t = "image/png";
+          out.push({ name: renameExtension(f.name, extensionFor[t]), blob: await canvasToBlob(c, t, 0.92) });
+        } catch (error) {
+          setStatus(status, `${f.name}: ${(error as Error).message}`, "error");
+          return;
+        }
+      }
+      if (out.length === 1) downloadBlob(out[0].blob, out[0].name);
+      else downloadBlob(await zipBlobs(out), "watermarked-images.zip");
+      setStatus(status, `Done. ${out.length} image${out.length === 1 ? " is" : "s are"} downloading.`, "ok");
+    });
+    draw();
+  </script>
+  <style>
+    .wm-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.25rem; align-items: start; }
+    @media (max-width: 1000px) { .wm-layout { grid-template-columns: 1fr; } }
+    .wm-wide { grid-column: 1 / -1; }
+    .wm-color { padding: 0.2rem; height: 2.6rem; }
+    .wm-preview { width: 100%; height: auto; background: var(--surface-2); border-radius: var(--radius-md); }
+  </style>
+</ToolLayout>

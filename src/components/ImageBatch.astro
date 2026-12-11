@@ -1,0 +1,374 @@
+---
+import Dropzone from "./Dropzone.astro";
+interface Props {
+  mode: "compress" | "resize" | "convert";
+}
+const { mode } = Astro.props;
+const action = { compress: "Compress", resize: "Resize", convert: "Convert" }[mode];
+---
+
+<div class="z-stack ib" data-mode={mode}>
+  <Dropzone id="ib-input" accept="image/*,.heic,.heif" multiple hint="JPEG, PNG, WebP, HEIC, GIF, BMP, AVIF · many at once" />
+
+  <div class="z-card z-stack" id="ib-options">
+    {
+      mode === "compress" && (
+        <>
+          <div class="z-tabs" role="tablist" aria-label="Compression method">
+            <button type="button" role="tab" aria-selected="true" data-cmode="quality">By quality</button>
+            <button type="button" role="tab" aria-selected="false" data-cmode="target">To a file size</button>
+          </div>
+          <label class="z-field" data-show="quality">
+            <span>Quality: <b id="ib-q-value">75</b>%</span>
+            <input id="ib-quality" class="z-range" type="range" min="10" max="95" value="75" />
+          </label>
+          <label class="z-field" data-show="target" hidden>
+            <span>Largest size per image (KB)</span>
+            <input id="ib-target" class="z-input" type="number" min="10" value="200" />
+          </label>
+          <div class="z-grid-2">
+            <label class="z-field">
+              <span>Format</span>
+              <select id="ib-format" class="z-select">
+                <option value="keep">Same as original (PNG becomes JPEG)</option>
+                <option value="image/jpeg">JPEG</option>
+                <option value="image/webp">WebP (smaller)</option>
+              </select>
+            </label>
+            <label class="z-field">
+              <span>Longest side</span>
+              <select id="ib-max" class="z-select">
+                <option value="0">Keep size</option>
+                <option value="3840">3840 px (4K)</option>
+                <option value="2560">2560 px</option>
+                <option value="1920" selected>1920 px (Full HD)</option>
+                <option value="1280">1280 px</option>
+                <option value="800">800 px</option>
+              </select>
+            </label>
+          </div>
+        </>
+      )
+    }
+    {
+      mode === "resize" && (
+        <>
+          <div class="z-tabs" role="tablist" aria-label="Resize by">
+            <button type="button" role="tab" aria-selected="true" data-rmode="pixels">By size</button>
+            <button type="button" role="tab" aria-selected="false" data-rmode="percent">By percentage</button>
+          </div>
+          <div class="z-grid-2" data-show="pixels">
+            <label class="z-field"><span>Width (px)</span><input id="ib-w" class="z-input" type="number" min="1" placeholder="Auto" value="1080" /></label>
+            <label class="z-field"><span>Height (px)</span><input id="ib-h" class="z-input" type="number" min="1" placeholder="Auto" /></label>
+          </div>
+          <div data-show="pixels" class="z-stack">
+            <label class="z-check"><input type="checkbox" id="ib-aspect" checked /> Keep proportions</label>
+            <label class="z-field" id="ib-fit-wrap" hidden>
+              <span>When proportions differ</span>
+              <select id="ib-fit" class="z-select">
+                <option value="cover">Crop to fill</option>
+                <option value="contain">Fit inside with padding</option>
+                <option value="stretch">Stretch</option>
+              </select>
+            </label>
+            <div class="z-row ib-presets" aria-label="Common sizes">
+              <button type="button" class="z-btn z-btn-sm" data-preset="1080x1080">Square 1080</button>
+              <button type="button" class="z-btn z-btn-sm" data-preset="1080x1350">Portrait 4:5</button>
+              <button type="button" class="z-btn z-btn-sm" data-preset="1080x1920">Story 9:16</button>
+              <button type="button" class="z-btn z-btn-sm" data-preset="1920x1080">HD 16:9</button>
+              <button type="button" class="z-btn z-btn-sm" data-preset="600x600">Passport 600</button>
+            </div>
+          </div>
+          <label class="z-field" data-show="percent" hidden>
+            <span>Scale: <b id="ib-pct-value">50</b>%</span>
+            <input id="ib-pct" class="z-range" type="range" min="5" max="200" value="50" />
+          </label>
+          <label class="z-field">
+            <span>Format</span>
+            <select id="ib-format" class="z-select">
+              <option value="keep">Same as original</option>
+              <option value="image/jpeg">JPEG</option>
+              <option value="image/png">PNG</option>
+              <option value="image/webp">WebP</option>
+            </select>
+          </label>
+        </>
+      )
+    }
+    {
+      mode === "convert" && (
+        <div class="z-grid-2">
+          <label class="z-field">
+            <span>Convert to</span>
+            <select id="ib-format" class="z-select">
+              <option value="image/jpeg">JPEG (.jpg)</option>
+              <option value="image/png">PNG</option>
+              <option value="image/webp">WebP</option>
+              <option value="image/avif">AVIF</option>
+            </select>
+          </label>
+          <label class="z-field" id="ib-quality-wrap">
+            <span>Quality: <b id="ib-q-value">90</b>%</span>
+            <input id="ib-quality" class="z-range" type="range" min="10" max="100" value="90" />
+          </label>
+          <label class="z-field">
+            <span>Background for transparent areas (JPEG)</span>
+            <input id="ib-bg" class="z-input ib-color" type="color" value="#ffffff" />
+          </label>
+        </div>
+      )
+    }
+  </div>
+
+  <p id="ib-status" class="z-status" hidden></p>
+  <ul id="ib-list" class="z-list"></ul>
+  <div class="z-row" id="ib-actions" hidden>
+    <button type="button" id="ib-run" class="z-btn z-btn-primary">{action}</button>
+    <button type="button" id="ib-zip" class="z-btn" hidden>Download all (ZIP)</button>
+    <button type="button" id="ib-clear" class="z-btn z-btn-ghost">Clear</button>
+    <span id="ib-summary" class="z-muted z-small"></span>
+  </div>
+</div>
+
+<script>
+  import { $, formatBytes, setStatus, setupDropzone, downloadBlob, renameExtension, canvasToBlob } from "../lib/ui";
+  import { decodeFile, makeCanvas, drawTo, keepType, extensionFor, canEncode, zipBlobs } from "../lib/imageIO";
+  import { targetSize, limitSize, fitRect, searchQuality, type FitMode } from "../lib/imageMath";
+
+  const root = document.querySelector<HTMLElement>(".ib")!;
+  const mode = root.dataset.mode as "compress" | "resize" | "convert";
+  const list = $("#ib-list");
+  const status = $("#ib-status");
+  const actions = $("#ib-actions");
+  const zipBtn = $("#ib-zip");
+  const run = $("#ib-run") as HTMLButtonElement;
+  const optVal = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+
+  interface Item {
+    file: File;
+    li: HTMLLIElement;
+    result?: { blob: Blob; name: string };
+  }
+  let items: Item[] = [];
+  let sub = mode === "compress" ? "quality" : "pixels";
+
+  function tabs(attr: string) {
+    root.querySelectorAll<HTMLButtonElement>(`[${attr}]`).forEach((tab) =>
+      tab.addEventListener("click", () => {
+        sub = tab.getAttribute(attr)!;
+        root.querySelectorAll(`[${attr}]`).forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+        root.querySelectorAll<HTMLElement>("[data-show]").forEach((el) => (el.hidden = el.dataset.show !== sub));
+        invalidate();
+      }),
+    );
+  }
+  tabs("data-cmode");
+  tabs("data-rmode");
+
+  const bindValue = (input: string, out: string) => {
+    const i = document.getElementById(input) as HTMLInputElement | null;
+    const o = document.getElementById(out);
+    if (i && o) i.addEventListener("input", () => (o.textContent = i.value));
+  };
+  bindValue("ib-quality", "ib-q-value");
+  bindValue("ib-pct", "ib-pct-value");
+
+  const aspect = document.getElementById("ib-aspect") as HTMLInputElement | null;
+  const fitWrap = document.getElementById("ib-fit-wrap");
+  aspect?.addEventListener("change", () => fitWrap && (fitWrap.hidden = aspect.checked));
+  root.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const [w, h] = b.dataset.preset!.split("x");
+      ($("#ib-w") as HTMLInputElement).value = w;
+      ($("#ib-h") as HTMLInputElement).value = h;
+      if (aspect) aspect.checked = false;
+      if (fitWrap) fitWrap.hidden = false;
+      invalidate();
+    }),
+  );
+  const fmtSelect = document.getElementById("ib-format") as HTMLSelectElement;
+  if (mode === "convert") {
+    const q = document.getElementById("ib-quality-wrap")!;
+    const sync = () => (q.hidden = fmtSelect.value === "image/png");
+    fmtSelect.addEventListener("change", sync);
+    sync();
+    canEncode("image/avif").then((ok) => {
+      if (!ok) {
+        const opt = fmtSelect.querySelector('option[value="image/avif"]') as HTMLOptionElement;
+        opt.disabled = true;
+        opt.textContent += " (not supported by this browser)";
+      }
+    });
+  }
+  if (mode !== "convert") {
+    canEncode("image/webp").then((ok) => {
+      const opt = fmtSelect.querySelector('option[value="image/webp"]') as HTMLOptionElement | null;
+      if (!ok && opt) {
+        opt.disabled = true;
+        opt.textContent += " (not supported by this browser)";
+      }
+    });
+  }
+  root.querySelector("#ib-options")!.addEventListener("input", invalidate);
+
+  function invalidate() {
+    for (const item of items) {
+      item.result = undefined;
+      const out = item.li.querySelector(".ib-out")!;
+      out.textContent = "";
+      item.li.querySelector<HTMLButtonElement>(".ib-dl")!.hidden = true;
+    }
+    zipBtn.hidden = true;
+    $("#ib-summary").textContent = "";
+  }
+
+  function addFiles(files: File[], skipped: number) {
+    for (const file of files) {
+      const li = document.createElement("li");
+      li.className = "z-list-item";
+      const thumb = document.createElement("img");
+      thumb.className = "ib-thumb";
+      thumb.alt = "";
+      if (!/hei[cf]/i.test(file.type + file.name)) {
+        thumb.src = URL.createObjectURL(file);
+        thumb.onload = () => URL.revokeObjectURL(thumb.src);
+      }
+      const info = document.createElement("div");
+      info.className = "z-grow";
+      const name = document.createElement("div");
+      name.className = "ib-name";
+      name.textContent = file.name;
+      const meta = document.createElement("div");
+      meta.className = "z-muted z-small";
+      meta.textContent = formatBytes(file.size);
+      const out = document.createElement("div");
+      out.className = "z-small ib-out";
+      info.append(name, meta, out);
+      const dl = document.createElement("button");
+      dl.type = "button";
+      dl.className = "z-btn z-btn-sm ib-dl";
+      dl.textContent = "Download";
+      dl.hidden = true;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "z-btn z-btn-sm z-btn-ghost";
+      rm.textContent = "Remove";
+      rm.setAttribute("aria-label", "Remove " + file.name);
+      const item: Item = { file, li };
+      dl.addEventListener("click", () => item.result && downloadBlob(item.result.blob, item.result.name));
+      rm.addEventListener("click", () => {
+        items = items.filter((i) => i !== item);
+        li.remove();
+        refresh();
+      });
+      li.append(thumb, info, dl, rm);
+      list.append(li);
+      items.push(item);
+    }
+    if (skipped) setStatus(status, `${skipped} file${skipped === 1 ? " was" : "s were"} skipped because ${skipped === 1 ? "it is" : "they are"} not an image.`, "warn");
+    else setStatus(status, "");
+    refresh();
+  }
+
+  function refresh() {
+    actions.hidden = items.length === 0;
+    run.textContent = `${run.textContent!.split(" ")[0]} ${items.length} image${items.length === 1 ? "" : "s"}`;
+  }
+
+  async function processOne(item: Item) {
+    const img = await decodeFile(item.file);
+    try {
+      const src = { width: img.width, height: img.height };
+      let type = fmtSelect.value === "keep" ? keepType(item.file) : fmtSelect.value;
+      let size = src;
+      let rect = fitRect(src, src, "stretch");
+      if (mode === "compress") {
+        if (fmtSelect.value === "keep" && type === "image/png") type = "image/jpeg";
+        size = limitSize(src, Number(optVal("ib-max")));
+        rect = fitRect(src, size, "stretch");
+      } else if (mode === "resize") {
+        size =
+          sub === "percent"
+            ? targetSize(src, { mode: "percent", percent: Number(optVal("ib-pct")) })
+            : targetSize(src, { mode: "pixels", width: Number(optVal("ib-w")), height: Number(optVal("ib-h")), keepAspect: aspect!.checked });
+        const fit = (aspect?.checked || sub === "percent" ? "stretch" : optVal("ib-fit")) as FitMode;
+        rect = fitRect(src, size, fit);
+      }
+      if (!(await canEncode(type))) type = "image/png";
+      const canvas = makeCanvas(size.width, size.height);
+      const opaque = type === "image/jpeg";
+      drawTo(canvas, img, rect, opaque ? (mode === "convert" && optVal("ib-bg")) || "#ffffff" : null);
+      let blob: Blob;
+      if (mode === "compress" && sub === "target") {
+        const target = Math.max(1, Number(optVal("ib-target"))) * 1024;
+        const found = await searchQuality(async (q) => (await canvasToBlob(canvas, type, q)).size, target);
+        blob = await canvasToBlob(canvas, type, found.quality);
+        if (!found.fits) item.li.dataset.note = "Could not reach that size without shrinking further; try a smaller longest side.";
+      } else {
+        const q = mode === "resize" ? 0.92 : Number(optVal("ib-quality") || 90) / 100;
+        blob = await canvasToBlob(canvas, type, type === "image/png" ? undefined : q);
+      }
+      // Keep the original when "compressing" would make it bigger and nothing else changed.
+      if (mode === "compress" && blob.size >= item.file.size && size.width === src.width && (fmtSelect.value === "keep" || keepType(item.file) === type)) {
+        blob = item.file;
+        item.li.dataset.note = "Already well compressed; the original is kept.";
+      }
+      return { blob, name: renameExtension(item.file.name, extensionFor[blob.type] ?? extensionFor[type] ?? ".png"), size };
+    } finally {
+      img.close();
+    }
+  }
+
+  run.addEventListener("click", async () => {
+    run.disabled = true;
+    let before = 0;
+    let after = 0;
+    let failed = 0;
+    for (const [i, item] of items.entries()) {
+      const out = item.li.querySelector(".ib-out")!;
+      setStatus(status, `Working on ${i + 1} of ${items.length}…`);
+      out.textContent = "Working…";
+      delete item.li.dataset.note;
+      try {
+        const r = await processOne(item);
+        item.result = { blob: r.blob, name: r.name };
+        before += item.file.size;
+        after += r.blob.size;
+        const change = Math.round((1 - r.blob.size / item.file.size) * 100);
+        out.textContent = `→ ${formatBytes(r.blob.size)} · ${r.size.width}×${r.size.height}` + (mode === "compress" ? ` · ${change >= 0 ? change + "% smaller" : -change + "% larger"}` : "") + (item.li.dataset.note ? ` · ${item.li.dataset.note}` : "");
+        item.li.querySelector<HTMLButtonElement>(".ib-dl")!.hidden = false;
+      } catch (error) {
+        failed++;
+        out.textContent = (error as Error).message || "This image could not be processed.";
+        out.classList.add("ib-error");
+      }
+    }
+    run.disabled = false;
+    const done = items.filter((i) => i.result);
+    zipBtn.hidden = done.length < 2;
+    $("#ib-summary").textContent = done.length ? `${formatBytes(before)} → ${formatBytes(after)}` : "";
+    setStatus(status, failed ? `${failed} image${failed === 1 ? "" : "s"} could not be processed.` : done.length === 1 ? "Done. Press Download to save it." : "Done. Download them one by one or all as a ZIP.", failed ? "warn" : "ok");
+    if (done.length === 1 && items.length === 1) downloadBlob(done[0].result!.blob, done[0].result!.name);
+  });
+
+  zipBtn.addEventListener("click", async () => {
+    const blob = await zipBlobs(items.filter((i) => i.result).map((i) => i.result!));
+    downloadBlob(blob, `${mode === "compress" ? "compressed" : mode === "resize" ? "resized" : "converted"}-images.zip`);
+  });
+  $("#ib-clear").addEventListener("click", () => {
+    items = [];
+    list.replaceChildren();
+    refresh();
+    setStatus(status, "");
+  });
+
+  setupDropzone($("#ib-input-zone"), $("#ib-input") as HTMLInputElement, addFiles);
+</script>
+
+<style>
+  .ib :global(.ib-thumb) { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--surface-2); flex: none; }
+  .ib :global(.ib-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .ib :global(.ib-error) { color: var(--danger); }
+  .ib-color { padding: 0.2rem; height: 2.6rem; }
+  .ib-presets { flex-wrap: wrap; }
+</style>

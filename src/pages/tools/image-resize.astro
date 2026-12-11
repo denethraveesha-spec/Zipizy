@@ -1,0 +1,24 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import ImageBatch from "../../components/ImageBatch.astro";
+const howTo = [
+  { name: "Add images", text: "Choose or drop one or many images." },
+  { name: "Set the size", text: "Type a width or height, pick a preset for social media, or scale by percentage." },
+  { name: "Download", text: "Save each image, or all of them as one ZIP." },
+];
+const faqs = [
+  { question: "Will my image be stretched?", answer: "Not with Keep proportions on. When you set both width and height with it off, choose Crop to fill or Fit inside so nothing is distorted." },
+  { question: "Can I make images bigger?", answer: "Yes, up to 200% or any pixel size, but enlarging can't add detail that isn't there." },
+];
+---
+
+<ToolLayout
+  title="Resize Images — Change Photo Size in Pixels or Percent | Zipizy"
+  description="Resize JPG, PNG, WebP and HEIC images to exact pixels, social media sizes or a percentage. Batch resize on your device with no upload."
+  toolName="Image resizer"
+  intro="Resize photos to exact pixels, social media sizes or a percentage."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <ImageBatch mode="resize" />
+</ToolLayout>

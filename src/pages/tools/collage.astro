@@ -1,0 +1,164 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+import { collageLayouts } from "../../lib/imageMath";
+const howTo = [
+  { name: "Add photos", text: "Choose two to nine photos." },
+  { name: "Pick a layout and size", text: "Choose a grid, the shape for where you will post it, the spacing and the background." },
+  { name: "Arrange and save", text: "Move photos up or down the list to change their place, then download." },
+];
+const faqs = [
+  { question: "How are photos fitted into the boxes?", answer: "Each photo is cropped from the centre to fill its box, so nothing is stretched." },
+  { question: "What size is the result?", answer: "Up to 2160 pixels on the long side, sharp enough for social media and printing small." },
+];
+---
+
+<ToolLayout
+  title="Photo Collage Maker — Grids for Instagram, Stories & Print | Zipizy"
+  description="Put 2 to 9 photos into a clean grid with spacing, rounded corners and a background colour. Square, portrait, story and wide sizes. Runs on your device."
+  toolName="Collage maker"
+  intro="Put a few photos together in a clean grid."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="cl-layout">
+    <div class="z-stack">
+      <Dropzone id="cl-input" accept="image/*,.heic,.heif" multiple hint="2 to 9 photos" />
+      <div class="z-card z-stack" id="cl-options">
+        <div class="z-grid-2">
+          <label class="z-field"><span>Layout</span>
+            <select id="cl-layout" class="z-select">{Object.entries(collageLayouts).map(([id, l]) => <option value={id}>{l.name}</option>)}</select>
+          </label>
+          <label class="z-field"><span>Shape</span>
+            <select id="cl-shape" class="z-select">
+              <option value="2160x2160">Square 1:1</option><option value="1728x2160">Portrait 4:5</option>
+              <option value="1215x2160">Story 9:16</option><option value="2160x1215">Wide 16:9</option><option value="2160x1620">Photo 4:3</option>
+            </select>
+          </label>
+          <label class="z-field"><span>Spacing: <b id="cl-gap-v">2</b>%</span><input id="cl-gap" type="range" min="0" max="8" value="2" class="z-range" /></label>
+          <label class="z-field"><span>Rounded corners: <b id="cl-rad-v">0</b>%</span><input id="cl-rad" type="range" min="0" max="20" value="0" class="z-range" /></label>
+          <label class="z-field"><span>Background</span><input id="cl-bg" type="color" value="#ffffff" class="z-input cl-color" /></label>
+          <label class="z-field"><span>Save as</span><select id="cl-fmt" class="z-select"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option></select></label>
+        </div>
+      </div>
+      <ul id="cl-list" class="z-list"></ul>
+      <p id="cl-status" class="z-status" hidden></p>
+      <div class="z-row"><button id="cl-save" type="button" class="z-btn z-btn-primary" disabled>Download collage</button></div>
+    </div>
+    <div class="z-stack">
+      <div class="z-label">Preview</div>
+      <canvas id="cl-canvas" class="cl-canvas" width="2160" height="2160" aria-label="Collage preview"></canvas>
+    </div>
+  </div>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, canvasToBlob } from "../../lib/ui";
+    import { decodeFile, type Decoded } from "../../lib/imageIO";
+    import { collageLayouts, layoutCells, fitRect } from "../../lib/imageMath";
+    const canvas = $("#cl-canvas") as HTMLCanvasElement;
+    const status = $("#cl-status");
+    const list = $("#cl-list");
+    let photos: { name: string; img: Decoded }[] = [];
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    for (const [i, o] of [["#cl-gap", "#cl-gap-v"], ["#cl-rad", "#cl-rad-v"]]) $(i).addEventListener("input", () => ($(o).textContent = v(i)));
+
+    function pickLayoutFor(n: number) {
+      const sel = $("#cl-layout") as HTMLSelectElement;
+      const best = Object.entries(collageLayouts).find(([, l]) => l.cells.length >= n);
+      if (best) sel.value = best[0];
+    }
+
+    function render() {
+      const [w, h] = v("#cl-shape").split("x").map(Number);
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = v("#cl-bg");
+      ctx.fillRect(0, 0, w, h);
+      const gap = (Number(v("#cl-gap")) / 100) * Math.min(w, h);
+      const layout = collageLayouts[v("#cl-layout")];
+      const cells = layoutCells(layout.cells, { width: w, height: h }, gap);
+      const radius = (Number(v("#cl-rad")) / 100) * Math.min(w, h) * 0.5;
+      cells.forEach((cell, i) => {
+        const p = photos[i % Math.max(1, photos.length)];
+        ctx.save();
+        ctx.beginPath();
+        const r = Math.min(radius, cell.w / 2, cell.h / 2);
+        if (r > 0 && ctx.roundRect) ctx.roundRect(cell.x, cell.y, cell.w, cell.h, r);
+        else ctx.rect(cell.x, cell.y, cell.w, cell.h);
+        ctx.clip();
+        if (p && i < photos.length) {
+          const rect = fitRect({ width: p.img.width, height: p.img.height }, { width: cell.w, height: cell.h }, "cover");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(p.img.source, rect.sx, rect.sy, rect.sw, rect.sh, cell.x, cell.y, cell.w, cell.h);
+        } else {
+          ctx.fillStyle = "rgba(127,127,127,0.18)";
+          ctx.fillRect(cell.x, cell.y, cell.w, cell.h);
+        }
+        ctx.restore();
+      });
+      ($("#cl-save") as HTMLButtonElement).disabled = photos.length === 0;
+      if (photos.length > layout.cells.length) setStatus(status, `This layout has ${layout.cells.length} boxes, so only the first ${layout.cells.length} photos are used.`, "warn");
+      else setStatus(status, "");
+    }
+
+    function renderList() {
+      list.replaceChildren(
+        ...photos.map((p, i) => {
+          const li = document.createElement("li");
+          li.className = "z-list-item";
+          const name = document.createElement("div");
+          name.className = "z-grow cl-name";
+          name.textContent = `${i + 1}. ${p.name}`;
+          const mk = (label: string, aria: string, fn: () => void, disabled = false) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "z-btn z-btn-sm z-btn-ghost";
+            b.textContent = label;
+            b.setAttribute("aria-label", aria);
+            b.disabled = disabled;
+            b.addEventListener("click", () => {
+              fn();
+              renderList();
+              render();
+            });
+            return b;
+          };
+          li.append(
+            name,
+            mk("↑", "Move up", () => ([photos[i - 1], photos[i]] = [photos[i], photos[i - 1]]), i === 0),
+            mk("↓", "Move down", () => ([photos[i + 1], photos[i]] = [photos[i], photos[i + 1]]), i === photos.length - 1),
+            mk("Remove", "Remove " + p.name, () => photos.splice(i, 1)[0].img.close()),
+          );
+          return li;
+        }),
+      );
+    }
+
+    setupDropzone($("#cl-input-zone"), $("#cl-input") as HTMLInputElement, async (files) => {
+      for (const f of files.slice(0, 9 - photos.length)) {
+        try {
+          photos.push({ name: f.name, img: await decodeFile(f) });
+        } catch (error) {
+          setStatus(status, `${f.name}: ${(error as Error).message}`, "error");
+        }
+      }
+      pickLayoutFor(photos.length);
+      renderList();
+      render();
+    });
+    $("#cl-options").addEventListener("input", render);
+    $("#cl-save").addEventListener("click", async () => {
+      const type = v("#cl-fmt");
+      downloadBlob(await canvasToBlob(canvas, type, 0.92), "collage" + (type === "image/png" ? ".png" : ".jpg"));
+    });
+    render();
+  </script>
+  <style>
+    .cl-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    @media (max-width: 1000px) { .cl-layout { grid-template-columns: 1fr; } }
+    .cl-canvas { width: 100%; height: auto; border-radius: var(--radius-md); border: 1px solid var(--line); }
+    .cl-color { padding: 0.2rem; height: 2.6rem; }
+    :global(.cl-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
+</ToolLayout>
