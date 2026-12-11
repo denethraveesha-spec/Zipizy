@@ -6,8 +6,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "node scripts/copy-assets.mjs && astro dev",
+    "build": "node scripts/copy-assets.mjs && astro build",
     "preview": "astro preview",
     "astro": "astro",
     "test": "node --import ./tests/setup.mjs --test tests/*.test.mjs",
@@ -15,7 +15,8 @@
     "desktop:smoke": "electron desktop --smoke-test",
     "dist:win": "npm run build && electron-builder --win --x64 --publish never",
     "format": "prettier --write src desktop scripts tests *.json *.mjs *.yml",
-    "format:check": "prettier --check src desktop scripts tests *.json *.mjs *.yml"
+    "format:check": "prettier --check src desktop scripts tests *.json *.mjs *.yml",
+    "assets": "node scripts/copy-assets.mjs"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.0",

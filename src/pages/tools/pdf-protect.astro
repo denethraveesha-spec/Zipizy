@@ -116,7 +116,7 @@ const faqs = [
             id="protect-owner-password"
             type="password"
             autocomplete="new-password"
-            placeholder="Leave blank to use the same password"
+            placeholder="Leave blank to lock the limits with a random password"
           />
         </div>
       </details>
@@ -453,7 +453,11 @@ const faqs = [
     submitBtn.addEventListener("click", async () => {
       if (!currentBytes || !currentFile) return;
       const userPassword = passwordInput.value;
-      const ownerPassword = ownerPasswordInput.value || userPassword;
+      // Without its own owner password, anyone who can open the file could
+      // lift the limits below, so make an unguessable one.
+      const ownerPassword =
+        ownerPasswordInput.value ||
+        Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 
       status.hidden = true;
       submitBtn.disabled = true;

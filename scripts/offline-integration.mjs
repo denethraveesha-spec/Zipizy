@@ -38,7 +38,8 @@ export default function offline() {
           const info = await stat(file.full);
           hash.update(file.rel);
           hash.update(await readFile(file.full));
-          if (info.size > PRECACHE_LIMIT) continue;
+          // Engine files for PDF rendering and OCR are cached when a tool first uses them.
+          if (info.size > PRECACHE_LIMIT || file.rel.startsWith("vendor/")) continue;
           const url = base + file.rel.replace(/(^|\/)index\.html$/, "$1");
           precache.push(url);
         }
