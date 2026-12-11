@@ -1,0 +1,297 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Choose what to do", text: "Make a ZIP from your files, or open a ZIP to see and save what is inside." },
+  { name: "Add files", text: "Drop files or a whole folder to make a ZIP. To open one, drop the ZIP file." },
+  { name: "Save", text: "Download the new ZIP, or save single files from the one you opened, or everything at once." },
+];
+const faqs = [
+  { question: "Can it open password-protected ZIP files?", answer: "Not yet. Zipizy shows which files are protected, but it can't unpack them." },
+  { question: "Can it open RAR or 7z files?", answer: "No, only ZIP files for now." },
+  { question: "Are my files uploaded?", answer: "No. ZIP files are made and opened on your device." },
+];
+---
+
+<ToolLayout
+  title="ZIP Files — Make or Open a ZIP Online, Privately | Zipizy"
+  description="Make a ZIP from files or a folder, or open a ZIP and save what is inside. Free, private and works offline."
+  toolName="ZIP files"
+  intro="Make a ZIP from files or a folder, or open a ZIP and save what's inside."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <div class="z-tabs" role="tablist" aria-label="What to do">
+      <button type="button" role="tab" id="zip-tab-make" aria-selected="true">Make a ZIP</button>
+      <button type="button" role="tab" id="zip-tab-open" aria-selected="false">Open a ZIP</button>
+    </div>
+
+    <section id="zip-make" class="z-stack">
+      <Dropzone id="zip-files" multiple label="Choose files or drop them here" hint="Any files. Drop a folder to keep its folders." />
+      <div class="z-row"><button id="zip-folder-btn" type="button" class="z-btn z-btn-sm">Add a folder</button><input id="zip-folder" type="file" webkitdirectory multiple hidden /></div>
+      <div id="zip-make-panel" class="z-card z-stack" hidden>
+        <ul id="zip-make-list" class="zip-list"></ul>
+        <div class="z-grid-2">
+          <label class="z-field"><span>ZIP name</span><input id="zip-name" class="z-input" value="files" /></label>
+          <label class="z-field"><span>Compression</span>
+            <select id="zip-level" class="z-select"><option value="1">Fast</option><option value="6" selected>Normal</option><option value="9">Smallest</option><option value="0">None (store only)</option></select>
+          </label>
+        </div>
+        <div class="z-row">
+          <button id="zip-make-run" type="button" class="z-btn z-btn-primary">Make ZIP</button>
+          <button id="zip-make-clear" type="button" class="z-btn z-btn-ghost">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="zip-open" class="z-stack" hidden>
+      <Dropzone id="zip-in" accept=".zip,application/zip,application/x-zip-compressed" hint="ZIP files" />
+      <div id="zip-open-panel" class="z-card z-stack" hidden>
+        <div class="z-row"><strong id="zip-open-name" class="z-grow"></strong><span id="zip-open-info" class="z-muted z-small"></span></div>
+        <input id="zip-filter" class="z-input" placeholder="Find a file" />
+        <ul id="zip-open-list" class="zip-list"></ul>
+        <div class="z-row"><button id="zip-all" type="button" class="z-btn z-btn-primary">Save all files</button></div>
+        <p id="zip-all-hint" class="z-hint"></p>
+      </div>
+    </section>
+    <p id="zip-status" class="z-status" hidden></p>
+  </div>
+  <style is:global>
+    .zip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 420px; overflow: auto; }
+    .zip-list li { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); min-height: 44px; }
+    .zip-list .zip-path { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.92rem; }
+    .zip-list .zip-path small { color: var(--fg-subtle); }
+    .zip-list .zip-size { flex: none; color: var(--fg-muted); font-size: 0.85rem; }
+    .zip-list .zip-lock { flex: none; color: var(--warn); font-size: 0.85rem; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { listZip, extract, makeZip, safeName, type ZipEntry } from "../../lib/zipTools";
+    const status = $("#zip-status");
+
+    // Tabs
+    const tabs = [["#zip-tab-make", "#zip-make"], ["#zip-tab-open", "#zip-open"]] as const;
+    for (const [tab, panel] of tabs)
+      $(tab).addEventListener("click", () => {
+        for (const [t, p] of tabs) {
+          $(t).setAttribute("aria-selected", String(t === tab));
+          $(p).hidden = p !== panel;
+        }
+        setStatus(status, "");
+      });
+
+    // ---- Make ----
+    type Item = { path: string; file: File };
+    let items: Item[] = [];
+    function renderMake() {
+      const list = $("#zip-make-list");
+      list.replaceChildren();
+      for (const [i, it] of items.entries()) {
+        const li = document.createElement("li");
+        const p = document.createElement("span");
+        p.className = "zip-path";
+        p.textContent = it.path;
+        const s = document.createElement("span");
+        s.className = "zip-size";
+        s.textContent = formatBytes(it.file.size);
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "z-btn z-btn-ghost z-btn-sm";
+        x.textContent = "Remove";
+        x.setAttribute("aria-label", `Remove ${it.path}`);
+        x.addEventListener("click", () => {
+          items.splice(i, 1);
+          renderMake();
+        });
+        li.append(p, s, x);
+        list.append(li);
+      }
+      $("#zip-make-panel").hidden = !items.length;
+      const total = items.reduce((t, it) => t + it.file.size, 0);
+      setStatus(status, items.length ? `${items.length} file${items.length === 1 ? "" : "s"}, ${formatBytes(total)}.` : "");
+    }
+    function add(files: File[]) {
+      for (const file of files) items.push({ path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name, file });
+      if (items.length && ($("#zip-name") as HTMLInputElement).value === "files") {
+        const first = items[0].path;
+        if (first.includes("/")) ($("#zip-name") as HTMLInputElement).value = first.split("/")[0];
+      }
+      renderMake();
+    }
+    // Dropped folders: walk them so their structure is kept.
+    async function walk(entry: FileSystemEntry, prefix = ""): Promise<Item[]> {
+      if (entry.isFile) {
+        const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej));
+        return [{ path: prefix + file.name, file }];
+      }
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      const out: Item[] = [];
+      for (;;) {
+        const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const child of batch) out.push(...(await walk(child, prefix + entry.name + "/")));
+      }
+      return out;
+    }
+    const zone = $("#zip-files-zone");
+    zone.addEventListener(
+      "drop",
+      async (e) => {
+        const entries = [...(e.dataTransfer?.items || [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean) as FileSystemEntry[];
+        if (!entries.some((en) => en.isDirectory)) return; // plain files: the normal handler takes them
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        zone.classList.remove("is-over");
+        setStatus(status, "Reading the folder…");
+        for (const en of entries) items.push(...(await walk(en)));
+        renderMake();
+      },
+      true,
+    );
+    setupDropzone(zone, $("#zip-files") as HTMLInputElement, (files) => add(files));
+    $("#zip-folder-btn").addEventListener("click", () => ($("#zip-folder") as HTMLInputElement).click());
+    $("#zip-folder").addEventListener("change", (e) => {
+      const input = e.target as HTMLInputElement;
+      add([...(input.files || [])]);
+      input.value = "";
+    });
+    $("#zip-make-clear").addEventListener("click", () => {
+      items = [];
+      renderMake();
+    });
+    $("#zip-make-run").addEventListener("click", async () => {
+      if (!items.length) return;
+      const button = $("#zip-make-run") as HTMLButtonElement;
+      button.disabled = true;
+      setStatus(status, "Making the ZIP…");
+      try {
+        await new Promise((r) => setTimeout(r, 30));
+        const files = await Promise.all(items.map(async (it) => ({ path: it.path, data: new Uint8Array(await it.file.arrayBuffer()), mtime: it.file.lastModified })));
+        const level = Number(($("#zip-level") as HTMLSelectElement).value) as 0 | 1 | 6 | 9;
+        const zip = makeZip(files, level);
+        const name = (($("#zip-name") as HTMLInputElement).value.trim() || "files").replace(/\.zip$/i, "").replace(/[\\/:*?"<>|]/g, "_");
+        downloadBlob(zip, `${name}.zip`, "application/zip");
+        const before = files.reduce((t, f) => t + f.data.length, 0);
+        setStatus(status, `Saved ${name}.zip: ${formatBytes(before)} → ${formatBytes(zip.length)}.`, "ok");
+      } catch (error) {
+        const big = /allocation|memory|Array buffer/i.test(String(error));
+        setStatus(status, big ? "These files are too large to ZIP in the browser. Try fewer at a time, or use the desktop app." : (error as Error).message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    // ---- Open ----
+    let zipBytes: Uint8Array | null = null;
+    let entries: ZipEntry[] = [];
+    function renderOpen() {
+      const q = ($("#zip-filter") as HTMLInputElement).value.trim().toLowerCase();
+      const list = $("#zip-open-list");
+      list.replaceChildren();
+      const files = entries.filter((e) => !e.dir && (!q || e.name.toLowerCase().includes(q)));
+      for (const entry of files.slice(0, 500)) {
+        const li = document.createElement("li");
+        const p = document.createElement("span");
+        p.className = "zip-path";
+        const slash = entry.name.lastIndexOf("/");
+        if (slash >= 0) {
+          const dir = document.createElement("small");
+          dir.textContent = entry.name.slice(0, slash + 1);
+          p.append(dir);
+        }
+        p.append(entry.name.slice(slash + 1));
+        const s = document.createElement("span");
+        s.className = "zip-size";
+        s.textContent = formatBytes(entry.size);
+        li.append(p, s);
+        if (entry.encrypted) {
+          const lock = document.createElement("span");
+          lock.className = "zip-lock";
+          lock.textContent = "Password protected";
+          li.append(lock);
+        } else {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "z-btn z-btn-sm";
+          b.textContent = "Save";
+          b.setAttribute("aria-label", `Save ${entry.name}`);
+          b.addEventListener("click", () => saveOne(entry));
+          li.append(b);
+        }
+        list.append(li);
+      }
+      if (files.length > 500) {
+        const li = document.createElement("li");
+        li.textContent = `…and ${files.length - 500} more. Type in the box above to find a file.`;
+        list.append(li);
+      }
+    }
+    function saveOne(entry: ZipEntry) {
+      if (!zipBytes) return;
+      try {
+        const out = extract(zipBytes, [entry.name]);
+        const data = out[entry.name];
+        if (!data) throw new Error("That file couldn't be found in the ZIP.");
+        downloadBlob(data, safeName(entry.name));
+        setStatus(status, `Saved ${safeName(entry.name)}.`, "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    }
+    setupDropzone($("#zip-in-zone"), $("#zip-in") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a ZIP file." : "", "error");
+      try {
+        zipBytes = new Uint8Array(await files[0].arrayBuffer());
+        entries = listZip(zipBytes);
+        const fileCount = entries.filter((e) => !e.dir).length;
+        const locked = entries.filter((e) => e.encrypted).length;
+        $("#zip-open-name").textContent = files[0].name;
+        $("#zip-open-info").textContent = `${fileCount} file${fileCount === 1 ? "" : "s"} · ${formatBytes(entries.reduce((t, e) => t + e.size, 0))} unpacked`;
+        ($("#zip-filter") as HTMLInputElement).value = "";
+        $("#zip-filter").hidden = fileCount < 12;
+        ($("#zip-all") as HTMLButtonElement).disabled = locked === fileCount;
+        $("#zip-all-hint").textContent = "Save all asks you for a folder and keeps the folders from inside the ZIP.";
+        $("#zip-open-panel").hidden = false;
+        renderOpen();
+        setStatus(status, locked ? `${locked} file${locked === 1 ? " is" : "s are"} password protected. Zipizy can't unpack those yet.` : "", locked ? "warn" : "info");
+      } catch (error) {
+        $("#zip-open-panel").hidden = true;
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#zip-filter").addEventListener("input", renderOpen);
+    $("#zip-all").addEventListener("click", async () => {
+      if (!zipBytes) return;
+      const usable = entries.filter((e) => !e.dir && !e.encrypted);
+      if (usable.length === 1) return saveOne(usable[0]);
+      // With a folder picker (desktop browsers, the app), write the files out as real files.
+      const picker = (window as Window & { showDirectoryPicker?: (o?: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+      if (!picker) return setStatus(status, "This browser can only save one file at a time. Use the Save buttons, or open Zipizy in Chrome, Edge or the desktop app to save everything at once.", "warn");
+      let dir: FileSystemDirectoryHandle;
+      try {
+        dir = await picker({ mode: "readwrite" });
+      } catch {
+        return; // cancelled
+      }
+      try {
+        setStatus(status, "Saving the files…");
+        const out = extract(zipBytes, usable.map((e) => e.name));
+        let n = 0;
+        for (const [path, data] of Object.entries(out)) {
+          const parts = path.split("/").filter((p) => p && p !== "." && p !== "..").map(safeName);
+          let folder = dir;
+          for (const part of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(part, { create: true });
+          const handle = await folder.getFileHandle(parts[parts.length - 1] || "file", { create: true });
+          const w = await handle.createWritable();
+          await w.write(data as BlobPart);
+          await w.close();
+          n++;
+        }
+        setStatus(status, `Saved ${n} file${n === 1 ? "" : "s"} into the folder you chose.`, "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message || "Saving stopped.", "error");
+      }
+    });
+  </script>
+</ToolLayout>
