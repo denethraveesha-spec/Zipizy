@@ -1,0 +1,198 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Pick a type", text: "Choose the barcode type. Shops usually use EAN-13 or UPC-A. Code 128 holds any letters and numbers." },
+  { name: "Type the value", text: "The preview updates as you type and tells you if the value doesn't fit the type." },
+  { name: "Save or print", text: "Download a PNG or SVG, or print a sheet of labels." },
+];
+const faqs = [
+  { question: "Which type should I choose?", answer: "Use EAN-13 (or UPC-A in North America) for products sold in shops; those numbers come from GS1. Use Code 128 for stock, asset or shipping labels inside your business. ITF-14 is for cartons." },
+  { question: "Why is the last digit of my EAN changing?", answer: "EAN and UPC end with a check digit. If you type 12 digits for EAN-13, the check digit is worked out for you." },
+  { question: "SVG or PNG?", answer: "SVG stays sharp at any size and suits printing and design tools. PNG works everywhere else." },
+];
+---
+
+<ToolLayout
+  title="Barcode Generator — EAN, UPC, Code 128, Labels | Zipizy"
+  description="Make EAN-13, UPC-A, Code 128, Code 39 and ITF-14 barcodes. Download PNG or SVG, or print a label sheet. Free and private."
+  toolName="Barcode generator"
+  intro="Make EAN, UPC and Code 128 barcodes, and print label sheets."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="bg-layout">
+    <div class="z-card z-stack">
+      <div class="z-grid-2">
+        <label class="z-field"><span>Type</span>
+          <select id="bg-format" class="z-select">
+            <option value="CODE128" selected>Code 128 (letters and numbers)</option>
+            <option value="EAN13">EAN-13 (products)</option>
+            <option value="UPC">UPC-A (products, North America)</option>
+            <option value="EAN8">EAN-8 (small products)</option>
+            <option value="CODE39">Code 39</option>
+            <option value="ITF14">ITF-14 (cartons)</option>
+            <option value="codabar">Codabar</option>
+          </select>
+        </label>
+        <label class="z-field"><span>Value</span><input id="bg-value" class="z-input z-mono" value="ZIPIZY-0001" autocomplete="off" /></label>
+        <label class="z-field"><span>Bar width</span>
+          <select id="bg-width" class="z-select"><option value="1">Thin</option><option value="2" selected>Normal</option><option value="3">Wide</option></select>
+        </label>
+        <label class="z-field"><span>Height: <b id="bg-h-v">80</b> px</span><input id="bg-height" type="range" min="30" max="200" value="80" class="z-range" /></label>
+        <label class="z-field"><span>Label under the bars</span><input id="bg-label" class="z-input" placeholder="Same as the value" /></label>
+        <label class="z-field"><span>Bars colour</span><input id="bg-color" type="color" class="z-input" value="#000000" /></label>
+      </div>
+      <label class="z-check"><input type="checkbox" id="bg-text" checked /> Show the number under the bars</label>
+      <p id="bg-status" class="z-status" hidden></p>
+      <div class="z-row">
+        <button id="bg-png" type="button" class="z-btn z-btn-primary">Download PNG</button>
+        <button id="bg-svg" type="button" class="z-btn">Download SVG</button>
+      </div>
+      <fieldset class="bg-sheet-opts z-stack">
+        <legend class="z-label">Label sheet</legend>
+        <div class="z-grid-2">
+          <label class="z-field"><span>Labels per page</span>
+            <select id="bg-layout" class="z-select">
+              <option value="3x8">24 (3 × 8)</option><option value="3x10">30 (3 × 10)</option><option value="2x7">14 (2 × 7)</option><option value="4x10">40 (4 × 10)</option>
+            </select>
+          </label>
+          <label class="z-check bg-seq"><input type="checkbox" id="bg-seq" /> Count up (ABC-0001, ABC-0002…)</label>
+        </div>
+        <div class="z-row"><button id="bg-print" type="button" class="z-btn">Print labels / save PDF</button></div>
+      </fieldset>
+    </div>
+    <div class="z-stack">
+      <div class="z-label">Preview</div>
+      <div class="bg-preview"><svg id="bg-out" role="img" aria-label="Barcode preview"></svg></div>
+    </div>
+  </div>
+  <div id="bg-sheet" class="bg-sheet" aria-hidden="true"></div>
+  <style>
+    .bg-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { .bg-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .bg-preview { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1rem; display: grid; place-items: center; min-height: 160px; overflow: auto; }
+    .bg-preview svg { max-width: 100%; height: auto; }
+    .bg-sheet-opts { border: 0; padding: 0; margin: 0.5rem 0 0; border-top: 1px solid var(--line); padding-top: 1rem; }
+    .bg-seq { align-self: end; }
+    .bg-sheet { display: none; }
+    @media print {
+      :global(body *) { visibility: hidden !important; }
+      .bg-sheet, .bg-sheet :global(*) { visibility: visible !important; }
+      .bg-sheet { display: grid; position: absolute; left: 0; top: 0; width: 100%; gap: 0; }
+      .bg-sheet :global(.bg-cell) { display: grid; place-items: center; overflow: hidden; outline: 0.2mm dashed #ccc; outline-offset: -0.1mm; break-inside: avoid; }
+      .bg-sheet :global(svg) { max-width: 92%; max-height: 88%; }
+    }
+    @page { size: A4; margin: 10mm; }
+  </style>
+  <script>
+    import JsBarcode from "jsbarcode";
+    import { $, setStatus, downloadBlob } from "../../lib/ui";
+    const svg = $("#bg-out") as unknown as SVGSVGElement;
+    const status = $("#bg-status");
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    const checked = (id: string) => ($(id) as HTMLInputElement).checked;
+    const samples: Record<string, string> = { CODE128: "ZIPIZY-0001", EAN13: "590123412345", UPC: "03600029145", EAN8: "9638507", CODE39: "ZIPIZY 1", ITF14: "1540014128876", codabar: "A40156B" };
+    let lastFormat = v("#bg-format");
+    let ok = true;
+
+    function opts(value: string, labelOverride?: string) {
+      return {
+        format: v("#bg-format"),
+        width: Number(v("#bg-width")),
+        height: Number(v("#bg-height")),
+        displayValue: checked("#bg-text"),
+        text: labelOverride ?? (v("#bg-label") || undefined),
+        lineColor: v("#bg-color"),
+        background: "#ffffff",
+        margin: 10,
+        font: "monospace",
+        fontSize: 18,
+        valid: (valid: boolean) => (ok = valid),
+      };
+    }
+    function draw() {
+      ok = true;
+      const value = v("#bg-value").trim();
+      $("#bg-h-v").textContent = v("#bg-height");
+      if (!value) {
+        ok = false;
+        setStatus(status, "Type a value for the barcode.", "warn");
+        return;
+      }
+      try {
+        JsBarcode(svg, value, opts(value));
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        const hints: Record<string, string> = {
+          EAN13: "EAN-13 needs 12 or 13 digits.",
+          UPC: "UPC-A needs 11 or 12 digits.",
+          EAN8: "EAN-8 needs 7 or 8 digits.",
+          ITF14: "ITF-14 needs 13 or 14 digits.",
+          CODE39: "Code 39 takes capital letters, digits, spaces and - . $ / + %.",
+          codabar: "Codabar starts and ends with A, B, C or D and holds digits and - $ : / . +",
+          CODE128: "Code 128 takes standard keyboard characters.",
+        };
+        setStatus(status, (hints[v("#bg-format")] ?? "This value doesn't fit this type.") + " If you typed the last (check) digit, make sure it is right.", "error");
+      } else setStatus(status, "");
+      ["#bg-png", "#bg-svg", "#bg-print"].forEach((id) => (($(id) as HTMLButtonElement).disabled = !ok));
+    }
+    $("#bg-format").addEventListener("change", () => {
+      if (v("#bg-value") === samples[lastFormat] || !v("#bg-value")) ($("#bg-value") as HTMLInputElement).value = samples[v("#bg-format")];
+      lastFormat = v("#bg-format");
+      draw();
+    });
+    for (const id of ["#bg-value", "#bg-width", "#bg-height", "#bg-label", "#bg-color", "#bg-text"]) $(id).addEventListener("input", draw);
+    draw();
+
+    const fileBase = () => "barcode-" + v("#bg-value").trim().replace(/[^\w.-]+/g, "_").slice(0, 40);
+    const svgText = () => '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg);
+    $("#bg-svg").addEventListener("click", () => ok && downloadBlob(new Blob([svgText()], { type: "image/svg+xml" }), fileBase() + ".svg"));
+    $("#bg-png").addEventListener("click", () => {
+      if (!ok) return;
+      const canvas = document.createElement("canvas");
+      try {
+        JsBarcode(canvas, v("#bg-value").trim(), { ...opts(v("#bg-value").trim()), width: Number(v("#bg-width")) * 2, height: Number(v("#bg-height")) * 2, fontSize: 36, margin: 20 });
+        canvas.toBlob((b) => b && downloadBlob(b, fileBase() + ".png"), "image/png");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    function nextValues(start: string, count: number): string[] {
+      const m = /^(.*?)(\d+)(\D*)$/.exec(start);
+      if (!m) return Array(count).fill(start);
+      const width = m[2].length;
+      let n = BigInt(m[2]);
+      return Array.from({ length: count }, () => m[1] + (n++).toString().padStart(width, "0") + m[3]);
+    }
+    $("#bg-print").addEventListener("click", () => {
+      if (!ok) return;
+      const [cols, rows] = v("#bg-layout").split("x").map(Number);
+      const count = cols * rows;
+      const sheet = $("#bg-sheet");
+      const seq = checked("#bg-seq") && !["EAN13", "UPC", "EAN8", "ITF14"].includes(v("#bg-format"));
+      const values = seq ? nextValues(v("#bg-value").trim(), count) : Array(count).fill(v("#bg-value").trim());
+      sheet.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      sheet.style.gridAutoRows = `calc((297mm - 20mm) / ${rows} - 0.5mm)`;
+      sheet.replaceChildren(
+        ...values.map((value) => {
+          const cell = document.createElement("div");
+          cell.className = "bg-cell";
+          const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          try {
+            JsBarcode(s, value, opts(value, seq ? value : undefined));
+          } catch {
+            /* drawn as blank */
+          }
+          cell.append(s);
+          return cell;
+        }),
+      );
+      if (checked("#bg-seq") && !seq) setStatus(status, "Counting up isn't used for product codes, so every label shows the same code.", "warn");
+      window.print();
+    });
+  </script>
+</ToolLayout>

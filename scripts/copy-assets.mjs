@@ -19,7 +19,7 @@ const tesseract = path.join(root, "node_modules", "tesseract.js");
 await mkdir(path.join(out, "tesseract", "core"), { recursive: true });
 await cp(path.join(tesseract, "dist", "worker.min.js"), path.join(out, "tesseract", "worker.min.js"));
 const core = path.join(root, "node_modules", "tesseract.js-core");
-for (const file of ["tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "LICENSE"]) {
+for (const file of ["tesseract-core-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-relaxedsimd-lstm.wasm.js", "LICENSE"]) {
   await cp(path.join(core, file), path.join(out, "tesseract", "core", file));
 }
 const eng = path.join(root, "node_modules", "@tesseract.js-data", "eng", "4.0.0_best_int", "eng.traineddata.gz");

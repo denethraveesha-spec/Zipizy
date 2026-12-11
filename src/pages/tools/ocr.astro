@@ -1,0 +1,186 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const languages: [string, string][] = [
+  ["eng", "English"], ["ara", "Arabic"], ["ben", "Bengali"], ["chi_sim", "Chinese (Simplified)"], ["chi_tra", "Chinese (Traditional)"],
+  ["nld", "Dutch"], ["fil", "Filipino"], ["fra", "French"], ["deu", "German"], ["ell", "Greek"], ["heb", "Hebrew"], ["hin", "Hindi"],
+  ["ind", "Indonesian"], ["ita", "Italian"], ["jpn", "Japanese"], ["kor", "Korean"], ["msa", "Malay"], ["fas", "Persian"],
+  ["pol", "Polish"], ["por", "Portuguese"], ["rus", "Russian"], ["sin", "Sinhala"], ["spa", "Spanish"], ["swa", "Swahili"],
+  ["swe", "Swedish"], ["tam", "Tamil"], ["tel", "Telugu"], ["tha", "Thai"], ["tur", "Turkish"], ["ukr", "Ukrainian"], ["urd", "Urdu"], ["vie", "Vietnamese"],
+];
+const howTo = [
+  { name: "Choose a picture or PDF", text: "Photos, screenshots and scanned PDFs all work. You can also paste an image." },
+  { name: "Pick the language", text: "English works offline. Other languages are downloaded once, then kept on your device." },
+  { name: "Copy the text", text: "Read the result, fix anything that came out wrong, then copy it or save it as a text file." },
+];
+const faqs = [
+  { question: "Is my picture uploaded?", answer: "No. Reading the text happens on your device. Only the language file is downloaded, the first time you use a language other than English." },
+  { question: "How do I get better results?", answer: "Use a sharp, well lit picture with the text straight. Crop away anything that isn't text. Choosing the right language matters most." },
+  { question: "Can it read handwriting?", answer: "Neat handwriting sometimes works, but it is made for printed text." },
+];
+---
+
+<ToolLayout
+  title="Image to Text (OCR) — Copy Text From Photos and PDFs | Zipizy"
+  description="Copy text out of photos, screenshots and scanned PDFs in 30+ languages. Runs on your device; English works offline."
+  toolName="Image to text (OCR)"
+  intro="Copy the text out of a photo, screenshot or scanned PDF."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="ocr-layout">
+    <div class="z-stack">
+      <Dropzone id="ocr-input" accept="image/*,application/pdf,.pdf" multiple hint="JPG, PNG, WebP, scanned PDF · many at once · or paste" />
+      <div class="z-card z-stack">
+        <div class="z-grid-2">
+          <label class="z-field"><span>Language</span>
+            <select id="ocr-lang" class="z-select">{languages.map(([code, name]) => <option value={code} selected={code === "eng"}>{name}</option>)}</select>
+          </label>
+          <label class="z-field"><span>Second language (optional)</span>
+            <select id="ocr-lang2" class="z-select"><option value="">None</option>{languages.map(([code, name]) => <option value={code}>{name}</option>)}</select>
+          </label>
+        </div>
+        <p id="ocr-net" class="z-hint" hidden>This language is downloaded the first time (a few MB) from the jsDelivr file service, then kept on your device. Your pictures are not sent.</p>
+        <div class="z-row">
+          <button id="ocr-run" type="button" class="z-btn z-btn-primary" disabled>Read text</button>
+          <button id="ocr-clear" type="button" class="z-btn z-btn-ghost">Clear</button>
+          <span id="ocr-files" class="z-muted z-small"></span>
+        </div>
+        <progress id="ocr-progress" max="1" value="0" hidden></progress>
+      </div>
+      <p id="ocr-status" class="z-status" hidden></p>
+    </div>
+    <div class="z-stack">
+      <div class="z-row"><span class="z-label z-grow">Text</span><button id="ocr-copy" type="button" class="z-btn z-btn-sm" disabled>Copy</button><button id="ocr-save" type="button" class="z-btn z-btn-sm" disabled>Save .txt</button></div>
+      <textarea id="ocr-text" class="z-textarea ocr-text" spellcheck="false" placeholder="The text will appear here."></textarea>
+    </div>
+  </div>
+  <style>
+    .ocr-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { .ocr-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .ocr-text { min-height: 22rem; font-family: var(--font-mono); font-size: 0.9rem; }
+    progress { width: 100%; accent-color: var(--fg); }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, copyText, downloadBlob, appUrl } from "../../lib/ui";
+    import { openPdf, renderPage, closePdf, PasswordNeeded } from "../../lib/pdfjs";
+    import { readBytes } from "../../lib/pdfPage";
+    import type { Worker as OcrWorker } from "tesseract.js";
+    const status = $("#ocr-status");
+    const text = $("#ocr-text") as HTMLTextAreaElement;
+    const progress = $("#ocr-progress") as HTMLProgressElement;
+    const v = (id: string) => ($(id) as HTMLSelectElement).value;
+    let files: File[] = [];
+    let worker: OcrWorker | null = null;
+    let workerLangs = "";
+    let phase = "";
+
+    const langs = () => [...new Set([v("#ocr-lang"), v("#ocr-lang2")].filter(Boolean))];
+    const syncNet = () => ($("#ocr-net").hidden = langs().every((l) => l === "eng"));
+    $("#ocr-lang").addEventListener("change", syncNet);
+    $("#ocr-lang2").addEventListener("change", syncNet);
+
+    function setFiles(list: File[]) {
+      files = list;
+      $("#ocr-files").textContent = files.length ? `${files.length} file${files.length === 1 ? "" : "s"}: ${files.map((f) => f.name).join(", ")}` : "";
+      ($("#ocr-run") as HTMLButtonElement).disabled = !files.length;
+    }
+    setupDropzone($("#ocr-input-zone"), $("#ocr-input") as HTMLInputElement, (list, skipped) => {
+      if (skipped) setStatus(status, `${skipped} file${skipped === 1 ? " was" : "s were"} skipped because ${skipped === 1 ? "it isn't" : "they aren't"} a picture or PDF.`, "warn");
+      else setStatus(status, "");
+      if (list.length) setFiles(list);
+    });
+    document.addEventListener("paste", (e) => {
+      const f = [...(e.clipboardData?.files ?? [])].filter((x) => x.type.startsWith("image/"));
+      if (f.length) setFiles(f);
+    });
+
+    async function getWorker() {
+      const key = langs().join("+");
+      if (worker && workerLangs === key) return worker;
+      await worker?.terminate();
+      worker = null;
+      const { createWorker } = await import("tesseract.js");
+      const local = key === "eng";
+      phase = local ? "Starting" : "Getting the language file";
+      worker = await createWorker(langs(), 1, {
+        workerPath: appUrl("/vendor/tesseract/worker.min.js"),
+        corePath: appUrl("/vendor/tesseract/core/"),
+        workerBlobURL: false,
+        ...(local ? { langPath: appUrl("/vendor/tesseract/lang") } : {}),
+        logger: (m: { status: string; progress: number }) => {
+          progress.hidden = false;
+          progress.value = m.progress || 0;
+          if (/recogniz/i.test(m.status)) return;
+          setStatus(status, `${phase}… ${Math.round((m.progress || 0) * 100)}%`);
+        },
+        errorHandler: () => {},
+      });
+      workerLangs = key;
+      return worker;
+    }
+
+    async function* pages(file: File): AsyncGenerator<{ label: string; image: HTMLCanvasElement | File }> {
+      if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+        let doc;
+        try {
+          doc = await openPdf(await readBytes(file));
+        } catch (error) {
+          throw new Error(error instanceof PasswordNeeded ? `${file.name} needs a password. Unlock it first with Unlock PDF.` : `${file.name} couldn't be opened.`);
+        }
+        try {
+          for (let n = 1; n <= doc.numPages; n++) {
+            const page = await doc.getPage(n);
+            const canvas = await renderPage(page, 300 / 72 > 4000 / page.getViewport({ scale: 1 }).width ? 4000 / page.getViewport({ scale: 1 }).width : 300 / 72);
+            page.cleanup();
+            yield { label: `${file.name}, page ${n} of ${doc.numPages}`, image: canvas };
+          }
+        } finally {
+          await closePdf(doc);
+        }
+      } else yield { label: file.name, image: file };
+    }
+
+    $("#ocr-run").addEventListener("click", async () => {
+      if (!files.length) return;
+      const button = $("#ocr-run") as HTMLButtonElement;
+      button.disabled = true;
+      text.value = "";
+      try {
+        const w = await getWorker();
+        const parts: string[] = [];
+        for (const file of files) {
+          for await (const p of pages(file)) {
+            phase = `Reading ${p.label}`;
+            setStatus(status, phase + "…");
+            const { data } = await w.recognize(p.image);
+            const body = data.text.trim();
+            parts.push(files.length > 1 || p.label !== file.name ? `--- ${p.label} ---\n${body}` : body);
+            text.value = parts.join("\n\n");
+            if (p.image instanceof HTMLCanvasElement) p.image.width = p.image.height = 0;
+          }
+        }
+        const empty = !text.value.replace(/---.*---/g, "").trim();
+        setStatus(status, empty ? "No text was found. Try a sharper picture or another language." : "Done. Check the text for mistakes before you use it.", empty ? "warn" : "ok");
+        ($("#ocr-copy") as HTMLButtonElement).disabled = ($("#ocr-save") as HTMLButtonElement).disabled = empty;
+      } catch (error) {
+        const msg = (error as Error)?.message || String(error);
+        setStatus(status, /fetch|network|load/i.test(msg) && !navigator.onLine ? "This language needs to be downloaded once. Connect to the internet and try again." : /fetch|network|NetworkError|Failed to load/i.test(msg) ? "The language file couldn't be downloaded. Check your connection and try again." : msg, "error");
+        await worker?.terminate().catch(() => {});
+        worker = null;
+      } finally {
+        button.disabled = !files.length;
+        progress.hidden = true;
+      }
+    });
+    $("#ocr-copy").addEventListener("click", (e) => copyText(text.value, e.currentTarget as HTMLElement));
+    $("#ocr-save").addEventListener("click", () => downloadBlob(new Blob([text.value], { type: "text/plain;charset=utf-8" }), "text.txt"));
+    $("#ocr-clear").addEventListener("click", () => {
+      setFiles([]);
+      text.value = "";
+      setStatus(status, "");
+    });
+    window.addEventListener("pagehide", () => worker?.terminate());
+  </script>
+</ToolLayout>

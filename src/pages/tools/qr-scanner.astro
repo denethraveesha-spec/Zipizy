@@ -1,0 +1,262 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Use the camera or a picture", text: "Press Start camera and point it at a QR code or barcode, or choose a screenshot or photo that has one." },
+  { name: "Read the result", text: "Links, Wi-Fi details, contacts and plain text are shown clearly, with a copy button." },
+  { name: "Open only what you trust", text: "Check the address of a link before you open it. Nothing opens by itself." },
+];
+const faqs = [
+  { question: "Which codes can it read?", answer: "QR codes and common barcodes: EAN, UPC, Code 128, Code 39, ITF, Data Matrix, PDF417 and Aztec." },
+  { question: "Is the camera picture sent anywhere?", answer: "No. The video stays on your device and the camera turns off when you press Stop or leave the page." },
+  { question: "The camera doesn't start.", answer: "Allow camera access when your browser asks. If you said no before, turn it back on in the browser's site settings. You can always scan from a picture instead." },
+];
+---
+
+<ToolLayout
+  title="QR Code & Barcode Scanner — Camera or Image | Zipizy"
+  description="Scan QR codes and barcodes with your camera or from a picture. Shows links, Wi-Fi and contacts clearly. Nothing is uploaded."
+  toolName="QR & barcode scanner"
+  intro="Scan QR codes and barcodes with your camera or from a picture."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="qs-layout">
+    <div class="z-stack">
+      <div class="qs-video-wrap" id="qs-video-wrap" hidden>
+        <video id="qs-video" playsinline muted></video>
+        <div class="qs-frame" aria-hidden="true"></div>
+      </div>
+      <div class="z-row">
+        <button id="qs-start" type="button" class="z-btn z-btn-primary">Start camera</button>
+        <button id="qs-stop" type="button" class="z-btn" hidden>Stop camera</button>
+        <select id="qs-cam" class="z-select qs-cam" hidden aria-label="Camera"></select>
+      </div>
+      <Dropzone id="qs-input" accept="image/*" label="Or choose a picture with a code" hint="Screenshots and photos work. You can also paste an image." />
+      <p id="qs-status" class="z-status" hidden></p>
+    </div>
+    <div class="z-stack">
+      <div class="z-label">Results</div>
+      <div id="qs-results" class="z-stack"><p class="z-muted">Nothing scanned yet.</p></div>
+    </div>
+  </div>
+  <style is:global>
+    .qs-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 900px) { .qs-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .qs-video-wrap { position: relative; border-radius: var(--radius-md); overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+    .qs-video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .qs-frame { position: absolute; inset: 18%; border: 2px solid rgb(255 255 255 / 0.85); border-radius: 12px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.25); }
+    .qs-cam { max-width: 14rem; }
+    .qs-result { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 0.85rem; background: var(--bg); display: flex; flex-direction: column; gap: 0.5rem; }
+    .qs-result dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0; }
+    .qs-result dt { color: var(--fg-muted); font-size: 0.85rem; }
+    .qs-result dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 0.9rem; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, copyText } from "../../lib/ui";
+    import { describeScan } from "../../lib/scanResult";
+    const status = $("#qs-status");
+    const video = $("#qs-video") as HTMLVideoElement;
+    const results = $("#qs-results");
+    const camSelect = $("#qs-cam") as HTMLSelectElement;
+    let stream: MediaStream | null = null;
+    let running = false;
+    let seen = new Map<string, number>();
+
+    type Hit = { text: string; format: string };
+    type Detector = { detect(src: CanvasImageSource | ImageBitmap): Promise<{ rawValue: string; format: string }[]> };
+    let native: Detector | null | undefined;
+    async function nativeDetector(): Promise<Detector | null> {
+      if (native !== undefined) return native;
+      native = null;
+      const BD = (globalThis as unknown as { BarcodeDetector?: { new (o?: object): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector;
+      if (BD) {
+        try {
+          const formats = await BD.getSupportedFormats();
+          if (formats.includes("qr_code")) native = new BD({ formats });
+        } catch {
+          native = null;
+        }
+      }
+      return native;
+    }
+    let zxing: { reader: import("@zxing/browser").BrowserMultiFormatReader } | null = null;
+    async function zxingReader() {
+      if (!zxing) {
+        const { BrowserMultiFormatReader } = await import("@zxing/browser");
+        const { DecodeHintType } = await import("@zxing/library");
+        const hints = new Map();
+        hints.set(DecodeHintType.TRY_HARDER, true);
+        zxing = { reader: new BrowserMultiFormatReader(hints) };
+      }
+      return zxing.reader;
+    }
+
+    async function decode(source: HTMLCanvasElement): Promise<Hit[]> {
+      const det = await nativeDetector();
+      if (det) {
+        try {
+          const found = await det.detect(source);
+          if (found.length) return found.map((f) => ({ text: f.rawValue, format: f.format }));
+        } catch {
+          /* try the other reader */
+        }
+      }
+      try {
+        const reader = await zxingReader();
+        const r = reader.decodeFromCanvas(source);
+        return [{ text: r.getText(), format: String(r.getBarcodeFormat()) }];
+      } catch {
+        return [];
+      }
+    }
+    const formatNames: Record<string, string> = { qr_code: "QR code", ean_13: "EAN-13", ean_8: "EAN-8", upc_a: "UPC-A", upc_e: "UPC-E", code_128: "Code 128", code_39: "Code 39", itf: "ITF", data_matrix: "Data Matrix", pdf417: "PDF417", aztec: "Aztec", codabar: "Codabar" };
+    const zxingNames = ["Aztec", "Codabar", "Code 39", "Code 93", "Code 128", "Data Matrix", "EAN-8", "EAN-13", "ITF", "MaxiCode", "PDF417", "QR code", "RSS 14", "RSS Expanded", "UPC-A", "UPC-E", "UPC/EAN extension"];
+    const niceFormat = (f: string) => formatNames[f] ?? (/^\d+$/.test(f) ? zxingNames[Number(f)] ?? "Code" : f);
+
+    function show(hit: Hit) {
+      const now = Date.now();
+      if (now - (seen.get(hit.text) ?? 0) < 4000) return false;
+      seen.set(hit.text, now);
+      const info = describeScan(hit.text);
+      if (results.querySelector("p.z-muted")) results.replaceChildren();
+      const card = document.createElement("div");
+      card.className = "qs-result";
+      const head = document.createElement("div");
+      head.className = "z-row";
+      head.innerHTML = `<strong class="z-grow"></strong><span class="z-badge"></span>`;
+      head.querySelector("strong")!.textContent = info.kind === "text" && /ean|upc/i.test(niceFormat(hit.format)) ? "Product number" : info.title;
+      head.querySelector(".z-badge")!.textContent = niceFormat(hit.format);
+      const dl = document.createElement("dl");
+      for (const [k, val] of info.fields) {
+        const dt = document.createElement("dt");
+        dt.textContent = k;
+        const dd = document.createElement("dd");
+        dd.textContent = val;
+        dl.append(dt, dd);
+      }
+      const actions = document.createElement("div");
+      actions.className = "z-row";
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "z-btn z-btn-sm";
+      copy.textContent = info.kind === "wifi" ? "Copy password" : "Copy";
+      copy.addEventListener("click", () => copyText(info.kind === "wifi" ? info.fields.find((f) => f[0] === "Password")?.[1] ?? "" : hit.text, copy));
+      actions.append(copy);
+      if (info.href) {
+        const a = document.createElement("a");
+        a.className = "z-btn z-btn-sm";
+        a.href = info.href;
+        a.rel = "noopener noreferrer nofollow";
+        a.target = "_blank";
+        a.textContent = info.kind === "url" ? "Open link" : info.kind === "email" ? "Write email" : info.kind === "geo" ? "Open map" : "Open";
+        actions.append(a);
+      }
+      card.append(head, dl, actions);
+      if (info.kind === "url") {
+        const warn = document.createElement("p");
+        warn.className = "z-hint";
+        warn.textContent = "Check the site name before you open it. Codes in public places can lead to fake pages.";
+        card.append(warn);
+      }
+      results.prepend(card);
+      if ("vibrate" in navigator) navigator.vibrate?.(60);
+      return true;
+    }
+
+    const work = document.createElement("canvas");
+    async function loop() {
+      if (!running) return;
+      if (video.readyState >= 2 && video.videoWidth) {
+        const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+        work.width = Math.round(video.videoWidth * scale);
+        work.height = Math.round(video.videoHeight * scale);
+        work.getContext("2d", { willReadFrequently: true })!.drawImage(video, 0, 0, work.width, work.height);
+        for (const hit of await decode(work)) show(hit);
+      }
+      setTimeout(() => requestAnimationFrame(loop), 180);
+    }
+
+    async function startCamera(deviceId?: string) {
+      stopCamera();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+      } catch (error) {
+        const name = (error as Error).name;
+        setStatus(status, name === "NotAllowedError" ? "Camera access was blocked. Allow it in your browser's site settings, or scan from a picture." : name === "NotFoundError" ? "No camera was found. Scan from a picture instead." : "The camera couldn't start. Scan from a picture instead.", "error");
+        return;
+      }
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      $("#qs-video-wrap").hidden = false;
+      $("#qs-start").hidden = true;
+      $("#qs-stop").hidden = false;
+      setStatus(status, "Point the camera at a code.");
+      running = true;
+      loop();
+      const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      if (cams.length > 1) {
+        const active = stream.getVideoTracks()[0]?.getSettings().deviceId;
+        camSelect.replaceChildren(...cams.map((c, i) => new Option(c.label || `Camera ${i + 1}`, c.deviceId, false, c.deviceId === active)));
+        camSelect.hidden = false;
+      }
+    }
+    function stopCamera() {
+      running = false;
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      video.srcObject = null;
+      $("#qs-video-wrap").hidden = true;
+      $("#qs-start").hidden = false;
+      $("#qs-stop").hidden = true;
+      camSelect.hidden = true;
+    }
+    $("#qs-start").addEventListener("click", () => {
+      if (!navigator.mediaDevices?.getUserMedia) return setStatus(status, "This browser can't use the camera here. Scan from a picture instead.", "error");
+      startCamera();
+    });
+    $("#qs-stop").addEventListener("click", () => {
+      stopCamera();
+      setStatus(status, "");
+    });
+    camSelect.addEventListener("change", () => startCamera(camSelect.value));
+    document.addEventListener("visibilitychange", () => document.hidden && running && stopCamera());
+    window.addEventListener("pagehide", stopCamera);
+
+    async function scanFile(file: File) {
+      setStatus(status, "Reading the picture…");
+      try {
+        const bmp = await createImageBitmap(file);
+        // Try the full picture, then a smaller copy, which helps with very large photos.
+        let hits: Hit[] = [];
+        for (const max of [2000, 1000, 600]) {
+          const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+          work.width = Math.max(1, Math.round(bmp.width * s));
+          work.height = Math.max(1, Math.round(bmp.height * s));
+          const ctx = work.getContext("2d", { willReadFrequently: true })!;
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, work.width, work.height);
+          ctx.drawImage(bmp, 0, 0, work.width, work.height);
+          hits = await decode(work);
+          if (hits.length) break;
+        }
+        bmp.close();
+        if (!hits.length) return setStatus(status, "No code was found in this picture. Try a sharper or closer photo.", "warn");
+        seen = new Map();
+        hits.forEach(show);
+        setStatus(status, `Found ${hits.length} code${hits.length === 1 ? "" : "s"}.`, "ok");
+      } catch {
+        setStatus(status, "This picture couldn't be opened.", "error");
+      }
+    }
+    setupDropzone($("#qs-input-zone"), $("#qs-input") as HTMLInputElement, (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose an image." : "", "error");
+      scanFile(files[0]);
+    });
+    document.addEventListener("paste", (e) => {
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/"));
+      if (f) scanFile(f);
+    });
+  </script>
+</ToolLayout>
