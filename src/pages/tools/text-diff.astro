@@ -1,0 +1,90 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Paste two versions", text: "Put the original on the left and the changed text on the right." },
+  { name: "Pick how to compare", text: "By line for code and lists, by word for prose, or by character for small edits." },
+  { name: "Read the changes", text: "Removed text is struck through, added text is underlined and highlighted." },
+];
+const faqs = [
+  { question: "Can it ignore spacing or capitals?", answer: "Yes. Tick Ignore case or Ignore spacing to hide changes that are only in those." },
+  { question: "Is my text sent anywhere?", answer: "No. The comparison runs in your browser." },
+];
+---
+
+<ToolLayout
+  title="Text Compare — Find Differences Between Two Texts | Zipizy"
+  description="Compare two texts and see exactly what was added, removed or changed, by line, word or character. Private and works offline."
+  toolName="Text compare"
+  intro="Paste two versions and see what changed."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="z-stack">
+    <div class="z-grid-2">
+      <label class="z-field"><span>Original</span><textarea id="td-a" class="z-textarea z-mono" rows="10" spellcheck="false">The quick brown fox
+jumps over the lazy dog.
+Pack my box with five dozen jugs.</textarea></label>
+      <label class="z-field"><span>Changed</span><textarea id="td-b" class="z-textarea z-mono" rows="10" spellcheck="false">The quick red fox
+jumps over the lazy dog!
+Pack my box with six dozen liquor jugs.</textarea></label>
+    </div>
+    <div class="z-row">
+      <select id="td-mode" class="z-select td-mode" aria-label="Compare by">
+        <option value="words">By word</option>
+        <option value="lines">By line</option>
+        <option value="chars">By character</option>
+      </select>
+      <label class="z-check"><input type="checkbox" id="td-case" /> Ignore case</label>
+      <label class="z-check"><input type="checkbox" id="td-space" /> Ignore spacing</label>
+      <button type="button" id="td-swap" class="z-btn z-btn-sm">Swap</button>
+    </div>
+    <p id="td-summary" class="z-muted"></p>
+    <pre id="td-out" class="z-output td-out" aria-live="polite"></pre>
+  </div>
+  <script>
+    import { $ } from "../../lib/ui";
+    import { diffWords, diffLines, diffChars } from "diff";
+    const a = $("#td-a") as HTMLTextAreaElement;
+    const b = $("#td-b") as HTMLTextAreaElement;
+    const out = $("#td-out");
+    function run() {
+      const mode = ($("#td-mode") as HTMLSelectElement).value;
+      const ignoreCase = ($("#td-case") as HTMLInputElement).checked;
+      const ignoreSpace = ($("#td-space") as HTMLInputElement).checked;
+      const parts =
+        mode === "lines"
+          ? diffLines(a.value, b.value, { ignoreCase, ignoreWhitespace: ignoreSpace })
+          : mode === "chars"
+            ? diffChars(a.value, b.value, { ignoreCase })
+            : diffWords(a.value, b.value, { ignoreCase });
+      let added = 0;
+      let removed = 0;
+      out.replaceChildren(
+        ...parts.map((p) => {
+          const el = document.createElement(p.added ? "ins" : p.removed ? "del" : "span");
+          el.textContent = p.value;
+          if (p.added) added += p.count ?? 1;
+          if (p.removed) removed += p.count ?? 1;
+          return el;
+        }),
+      );
+      const unit = mode === "lines" ? "line" : mode === "chars" ? "character" : "word";
+      $("#td-summary").textContent =
+        added || removed ? `${added} ${unit}${added === 1 ? "" : "s"} added, ${removed} removed.` : "The texts are the same.";
+    }
+    [a, b].forEach((el) => el.addEventListener("input", run));
+    document.querySelectorAll("#td-mode, #td-case, #td-space").forEach((el) => el.addEventListener("change", run));
+    $("#td-swap").addEventListener("click", () => {
+      [a.value, b.value] = [b.value, a.value];
+      run();
+    });
+    run();
+  </script>
+  <style>
+    .td-mode { width: auto; }
+    .td-out { white-space: pre-wrap; word-break: break-word; min-height: 6rem; }
+    .td-out :global(ins) { background: color-mix(in srgb, var(--ok) 22%, transparent); text-decoration: underline; }
+    .td-out :global(del) { background: color-mix(in srgb, var(--danger) 18%, transparent); text-decoration: line-through; }
+  </style>
+</ToolLayout>

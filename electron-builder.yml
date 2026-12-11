@@ -6,6 +6,7 @@ directories:
 files:
   - main.cjs
   - paths.cjs
+  - preload.cjs
   - package.json
   - icon.png
   - "!**/node_modules/**"
@@ -32,4 +33,23 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   runAfterFinish: false
-artifactName: Zipizy-${version}-Windows-${arch}-Setup.${ext}
+  artifactName: Zipizy-${version}-Windows-${arch}-Setup.${ext}
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+  category: public.app-category.productivity
+  icon: desktop/icon.png
+  identity: null
+  artifactName: Zipizy-${version}-macOS-${arch}.${ext}
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Utility
+  icon: desktop/icon.png
+  maintainer: Deneth Raveesha
+  synopsis: Private everyday tools that run on your device
+  artifactName: Zipizy-${version}-Linux-${arch}.${ext}

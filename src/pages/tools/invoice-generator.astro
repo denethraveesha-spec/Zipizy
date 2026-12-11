@@ -1,0 +1,324 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Fill in your details", text: "Add your business, the customer, the items and any tax or discount. Any currency works." },
+  { name: "Check the preview", text: "The invoice on the right updates as you type." },
+  { name: "Save as PDF or print", text: "Press Save as PDF and choose 'Save as PDF' in the print window. Your details are remembered on this device for next time." },
+];
+const faqs = [
+  { question: "Can I make a quote or receipt instead?", answer: "Yes. Change the document type to Quote, Receipt or Proforma invoice; the headings change to match." },
+  { question: "Which currencies and languages work?", answer: "Every ISO currency, formatted the way your region writes it. You can type names and items in any language, because the PDF is made by your browser's print window." },
+  { question: "Where are my details stored?", answer: "Only in this browser on this device. Use Clear to remove them, or Export to keep a copy as a file." },
+];
+const currencies = ["USD","EUR","GBP","INR","LKR","AUD","CAD","SGD","AED","SAR","JPY","CNY","HKD","NZD","CHF","SEK","NOK","DKK","PLN","ZAR","NGN","KES","BRL","MXN","PKR","BDT","MYR","THB","IDR","PHP","VND","KRW","TRY","EGP","QAR"];
+---
+
+<ToolLayout
+  title="Free Invoice Generator — Invoices, Quotes & Receipts as PDF | Zipizy"
+  description="Make professional invoices, quotes and receipts in any currency with tax, discounts and your logo. Save as PDF or print. No sign-up, nothing uploaded."
+  toolName="Invoice generator"
+  intro="Invoices, quotes and receipts in any currency, ready to save as PDF."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="inv-layout">
+    <form id="inv-form" class="z-stack inv-form" autocomplete="off">
+      <div class="z-grid-2">
+        <label class="z-field"><span>Document</span>
+          <select name="docType" class="z-select">
+            <option>Invoice</option><option>Quote</option><option>Receipt</option><option>Proforma invoice</option>
+          </select>
+        </label>
+        <label class="z-field"><span>Number</span><input name="number" class="z-input" value="INV-0001" /></label>
+        <label class="z-field"><span>Date</span><input name="date" type="date" class="z-input" /></label>
+        <label class="z-field"><span>Due date / valid until</span><input name="due" type="date" class="z-input" /></label>
+        <label class="z-field"><span>Currency</span>
+          <select name="currency" class="z-select">{currencies.map((c) => <option value={c}>{c}</option>)}</select>
+        </label>
+        <label class="z-field"><span>Logo (optional)</span><input id="inv-logo" type="file" accept="image/*" class="z-input" /></label>
+      </div>
+      <div class="z-grid-2">
+        <label class="z-field"><span>From</span><textarea name="from" class="z-textarea" rows="4" placeholder="Your business name&#10;Address&#10;Email, phone, tax number"></textarea></label>
+        <label class="z-field"><span>Bill to</span><textarea name="to" class="z-textarea" rows="4" placeholder="Customer name&#10;Address"></textarea></label>
+      </div>
+
+      <div class="z-label">Items</div>
+      <div id="inv-items" class="z-stack"></div>
+      <div><button type="button" id="inv-add" class="z-btn z-btn-sm">Add item</button></div>
+
+      <div class="z-grid-2">
+        <label class="z-field"><span>Tax %</span><input name="taxRate" type="number" step="any" min="0" class="z-input" value="0" /></label>
+        <label class="z-field"><span>Tax label</span><input name="taxLabel" class="z-input" value="Tax" placeholder="VAT, GST, Sales tax" /></label>
+        <label class="z-field"><span>Discount %</span><input name="discountRate" type="number" step="any" min="0" class="z-input" value="0" /></label>
+        <label class="z-field"><span>Shipping</span><input name="shipping" type="number" step="any" min="0" class="z-input" value="0" /></label>
+        <label class="z-field"><span>Amount paid</span><input name="paid" type="number" step="any" min="0" class="z-input" value="0" /></label>
+      </div>
+      <label class="z-field"><span>Notes and payment details</span><textarea name="notes" class="z-textarea" rows="3" placeholder="Bank details, payment terms, thank you note"></textarea></label>
+
+      <div class="z-row">
+        <button type="button" id="inv-print" class="z-btn z-btn-primary">Save as PDF / print</button>
+        <button type="button" id="inv-next" class="z-btn">Next number</button>
+        <button type="button" id="inv-export" class="z-btn z-btn-ghost">Export</button>
+        <label class="z-btn z-btn-ghost">Import<input id="inv-import" type="file" accept="application/json,.json" hidden /></label>
+        <button type="button" id="inv-clear" class="z-btn z-btn-ghost">Clear</button>
+      </div>
+      <p id="inv-status" class="z-status" hidden></p>
+    </form>
+
+    <div class="inv-preview-wrap">
+      <article id="inv-paper" class="inv-paper" aria-label="Invoice preview">
+        <header class="inv-head">
+          <div>
+            <img id="p-logo" alt="" hidden />
+            <div id="p-from" class="inv-pre"></div>
+          </div>
+          <div class="inv-title">
+            <h2 id="p-type"></h2>
+            <div id="p-meta"></div>
+          </div>
+        </header>
+        <div class="inv-to"><div class="inv-label">Bill to</div><div id="p-to" class="inv-pre"></div></div>
+        <table class="inv-table">
+          <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead>
+          <tbody id="p-items"></tbody>
+        </table>
+        <table class="inv-totals"><tbody id="p-totals"></tbody></table>
+        <div id="p-notes" class="inv-pre inv-notes"></div>
+      </article>
+    </div>
+  </div>
+
+  <script>
+    import { $, setStatus, downloadBlob } from "../../lib/ui";
+    import { computeTotals, formatMoney, type LineItem } from "../../lib/invoice";
+    const KEY = "zipizy-invoice";
+    const form = $("#inv-form") as HTMLFormElement;
+    const itemsEl = $("#inv-items");
+    const status = $("#inv-status");
+    let logo = "";
+
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+    const today = new Date();
+    const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+    function addItem(item: Partial<LineItem> = {}) {
+      const row = document.createElement("div");
+      row.className = "inv-item";
+      row.innerHTML = `
+        <input class="z-input" data-k="description" placeholder="Item or service" aria-label="Description" />
+        <input class="z-input" data-k="quantity" type="number" step="any" min="0" aria-label="Quantity" />
+        <input class="z-input" data-k="unitPrice" type="number" step="any" aria-label="Unit price" />
+        <button type="button" class="z-btn z-btn-sm z-btn-ghost" aria-label="Remove item">✕</button>`;
+      const [d, q, p] = row.querySelectorAll("input");
+      d.value = item.description ?? "";
+      q.value = String(item.quantity ?? 1);
+      p.value = String(item.unitPrice ?? 0);
+      row.querySelector("button")!.addEventListener("click", () => {
+        row.remove();
+        render();
+      });
+      itemsEl.append(row);
+    }
+
+    function items(): LineItem[] {
+      return Array.from(itemsEl.querySelectorAll(".inv-item")).map((row) => {
+        const get = (k: string) => (row.querySelector(`[data-k="${k}"]`) as HTMLInputElement).value;
+        return { description: get("description"), quantity: Number(get("quantity")), unitPrice: Number(get("unitPrice")) };
+      });
+    }
+
+    function state() {
+      const data: Record<string, unknown> = {};
+      for (const el of Array.from(form.elements) as HTMLInputElement[]) if (el.name) data[el.name] = el.value;
+      data.items = items();
+      data.logo = logo;
+      return data;
+    }
+
+    function apply(data: Record<string, unknown>) {
+      for (const el of Array.from(form.elements) as HTMLInputElement[]) {
+        if (el.name && typeof data[el.name] === "string") el.value = data[el.name] as string;
+      }
+      itemsEl.replaceChildren();
+      const list = Array.isArray(data.items) ? (data.items as LineItem[]) : [];
+      (list.length ? list : [{ description: "", quantity: 1, unitPrice: 0 }]).forEach((i) => addItem(i));
+      logo = typeof data.logo === "string" && data.logo.startsWith("data:image/") ? data.logo : "";
+    }
+
+    function text(id: string, value: string) {
+      $(id).textContent = value;
+    }
+
+    function render() {
+      const s = state() as Record<string, string> & { items: LineItem[] };
+      const currency = s.currency || "USD";
+      const money = (v: number) => formatMoney(v, currency);
+      const totals = computeTotals(s.items, {
+        taxRate: Number(s.taxRate),
+        discountRate: Number(s.discountRate),
+        shipping: Number(s.shipping),
+        paid: Number(s.paid),
+        currency,
+      });
+      const img = $("#p-logo") as HTMLImageElement;
+      img.hidden = !logo;
+      if (logo) img.src = logo;
+      text("#p-from", s.from);
+      text("#p-to", s.to);
+      text("#p-type", s.docType);
+      const fmtDate = (v: string) => (v ? new Date(v + "T00:00:00").toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "");
+      const dueLabel = s.docType === "Quote" ? "Valid until" : s.docType === "Receipt" ? "" : "Due";
+      const meta = [
+        ["No.", s.number],
+        ["Date", fmtDate(s.date)],
+        [dueLabel, dueLabel ? fmtDate(s.due) : ""],
+      ].filter(([k, v]) => k && v);
+      $("#p-meta").replaceChildren(...meta.map(([k, v]) => {
+        const div = document.createElement("div");
+        const b = document.createElement("span");
+        b.className = "inv-label";
+        b.textContent = k + " ";
+        div.append(b, v);
+        return div;
+      }));
+      $("#p-items").replaceChildren(
+        ...s.items.map((item, i) => {
+          const tr = document.createElement("tr");
+          for (const [v, cls] of [[item.description, ""], [String(item.quantity || 0), "num"], [money(item.unitPrice || 0), "num"], [money(totals.lines[i]), "num"]]) {
+            const td = document.createElement("td");
+            td.textContent = v;
+            if (cls) td.className = cls;
+            tr.append(td);
+          }
+          return tr;
+        }),
+      );
+      const rows: [string, string, boolean?][] = [["Subtotal", money(totals.subtotal)]];
+      if (totals.discount) rows.push([`Discount (${s.discountRate}%)`, "−" + money(totals.discount)]);
+      if (totals.tax) rows.push([`${s.taxLabel || "Tax"} (${s.taxRate}%)`, money(totals.tax)]);
+      if (totals.shipping) rows.push(["Shipping", money(totals.shipping)]);
+      rows.push(["Total", money(totals.total), true]);
+      if (Number(s.paid)) {
+        rows.push(["Paid", "−" + money(Number(s.paid))]);
+        rows.push([s.docType === "Receipt" ? "Balance" : "Amount due", money(totals.balance), true]);
+      }
+      $("#p-totals").replaceChildren(...rows.map(([k, v, strong]) => {
+        const tr = document.createElement("tr");
+        if (strong) tr.className = "inv-strong";
+        const th = document.createElement("th");
+        th.textContent = k;
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.append(th, td);
+        return tr;
+      }));
+      text("#p-notes", s.notes);
+      try {
+        localStorage.setItem(KEY, JSON.stringify(state()));
+      } catch {
+        setStatus(status, "Could not remember these details: the logo may be too large.", "warn");
+      }
+    }
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved) apply(saved);
+      else apply({});
+    } catch {
+      apply({});
+    }
+    if (!field("date").value) field("date").value = iso(today);
+    if (!field("due").value) field("due").value = iso(new Date(today.getTime() + 14 * 86400000));
+    if (!localStorage.getItem(KEY)) {
+      const region = new Intl.NumberFormat().resolvedOptions().locale;
+      const guess: Record<string, string> = { "en-GB": "GBP", "en-IN": "INR", "si-LK": "LKR", "en-LK": "LKR", "en-AU": "AUD", "en-CA": "CAD", ja: "JPY", "de-DE": "EUR", "fr-FR": "EUR" };
+      if (guess[region]) field("currency").value = guess[region];
+    }
+
+    form.addEventListener("input", render);
+    $("#inv-add").addEventListener("click", () => {
+      addItem();
+      render();
+    });
+    $("#inv-logo").addEventListener("change", async (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      if (file.size > 400_000) return setStatus(status, "Choose a logo under 400 KB.", "error");
+      logo = await new Promise<string>((resolve) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.readAsDataURL(file);
+      });
+      render();
+    });
+    $("#inv-print").addEventListener("click", () => window.print());
+    $("#inv-next").addEventListener("click", () => {
+      const n = field("number");
+      n.value = n.value.replace(/(\d+)(?!.*\d)/, (m) => String(Number(m) + 1).padStart(m.length, "0"));
+      field("date").value = iso(new Date());
+      itemsEl.replaceChildren();
+      addItem();
+      field("paid").value = "0";
+      render();
+    });
+    $("#inv-export").addEventListener("click", () =>
+      downloadBlob(new Blob([JSON.stringify(state(), null, 2)], { type: "application/json" }), (field("number").value || "invoice") + ".json"),
+    );
+    $("#inv-import").addEventListener("change", async (event) => {
+      const file = (event.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      try {
+        apply(JSON.parse(await file.text()));
+        render();
+        setStatus(status, "Invoice loaded.", "ok");
+      } catch {
+        setStatus(status, "That file is not an exported invoice.", "error");
+      }
+    });
+    $("#inv-clear").addEventListener("click", () => {
+      if (!confirm("Clear all invoice details from this device?")) return;
+      localStorage.removeItem(KEY);
+      form.reset();
+      logo = "";
+      apply({});
+      field("date").value = iso(new Date());
+      render();
+    });
+    render();
+  </script>
+
+  <style>
+    .inv-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    @media (max-width: 1100px) { .inv-layout { grid-template-columns: 1fr; } }
+    :global(.inv-item) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 0.4rem; }
+    .inv-preview-wrap { position: sticky; top: 1rem; overflow-x: auto; }
+    .inv-paper {
+      background: #fff; color: #111; padding: 2.2rem; border-radius: 6px; border: 1px solid var(--line);
+      font-size: 0.85rem; line-height: 1.45; min-height: 640px; box-shadow: var(--shadow-sm, none);
+    }
+    .inv-head { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.6rem; }
+    .inv-head img { max-height: 64px; max-width: 180px; margin-bottom: 0.6rem; display: block; }
+    .inv-title { text-align: right; }
+    .inv-title h2 { margin: 0 0 0.4rem; font-size: 1.6rem; letter-spacing: 0.02em; }
+    .inv-pre { white-space: pre-wrap; }
+    .inv-label { color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .inv-to { margin-bottom: 1.4rem; }
+    .inv-table { width: 100%; border-collapse: collapse; }
+    .inv-table th { text-align: left; border-bottom: 2px solid #111; padding: 0.4rem 0.3rem; font-size: 0.75rem; text-transform: uppercase; }
+    .inv-table :global(td) { border-bottom: 1px solid #ddd; padding: 0.45rem 0.3rem; vertical-align: top; }
+    .inv-table .num, .inv-table :global(td.num) { text-align: right; white-space: nowrap; }
+    .inv-totals { margin: 1rem 0 0 auto; border-collapse: collapse; min-width: 55%; }
+    .inv-totals :global(th) { text-align: left; font-weight: 400; padding: 0.25rem 0.3rem; }
+    .inv-totals :global(td) { text-align: right; padding: 0.25rem 0.3rem; white-space: nowrap; }
+    .inv-totals :global(.inv-strong) { font-weight: 700; font-size: 1rem; border-top: 2px solid #111; }
+    .inv-notes { margin-top: 2rem; color: #333; }
+    @page { margin: 16mm; }
+    @media print {
+      :global(body *) { visibility: hidden !important; }
+      #inv-paper, #inv-paper * { visibility: visible !important; }
+      #inv-paper { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; box-shadow: none; padding: 0; min-height: 0; }
+
+    }
+  </style>
+</ToolLayout>

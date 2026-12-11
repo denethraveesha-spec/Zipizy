@@ -6,6 +6,8 @@ const {
   shell,
   session,
   Menu,
+  ipcMain,
+  dialog,
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
@@ -45,10 +47,45 @@ app.whenReady().then(async () => {
       return new Response("Page not found", { status: 404 });
     }
   });
+  // Only the app's own pages may use the camera (QR and document scanners)
+  // and write to the clipboard. Everything else is refused.
+  const allowed = new Set(["media", "clipboard-sanitized-write"]);
+  const isAppUrl = (url) => typeof url === "string" && url.startsWith("zipizy://app/");
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, _permission, callback) => callback(false),
+    (contents, permission, callback, details) => {
+      const video = !details?.mediaTypes || details.mediaTypes.every((t) => t === "video");
+      callback(
+        allowed.has(permission) &&
+          isAppUrl(details?.requestingUrl || contents.getURL()) &&
+          (permission !== "media" || video),
+      );
+    },
   );
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionCheckHandler(
+    (_contents, permission, origin) =>
+      allowed.has(permission) && String(origin).startsWith("zipizy://app"),
+  );
+  ipcMain.handle("zipizy:save-file", async (event, input) => {
+    if (!isAppUrl(event.senderFrame?.url)) return { saved: false, error: "Not allowed" };
+    const name = path.basename(String(input?.name || "file")).replace(/[<>:"|?*\x00-\x1f]/g, "_") || "file";
+    if (!(input?.bytes instanceof Uint8Array)) return { saved: false, error: "No data" };
+    const result = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: path.join(app.getPath("downloads"), name),
+    });
+    if (result.canceled || !result.filePath) return { saved: false };
+    try {
+      await fs.writeFile(result.filePath, input.bytes);
+      const valid = (n) => typeof n === "number" && Number.isFinite(n) && n > 0;
+      if (valid(input.modified)) {
+        const modified = new Date(input.modified);
+        const accessed = valid(input.accessed) ? new Date(input.accessed) : modified;
+        await fs.utimes(result.filePath, accessed, modified);
+      }
+      return { saved: true, path: result.filePath };
+    } catch (error) {
+      return { saved: false, error: String(error?.message || error) };
+    }
+  });
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 820,
@@ -63,6 +100,7 @@ app.whenReady().then(async () => {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      preload: path.join(__dirname, "preload.cjs"),
     },
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

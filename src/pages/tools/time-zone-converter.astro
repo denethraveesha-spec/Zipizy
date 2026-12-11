@@ -1,0 +1,163 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Set a time", text: "Pick a date and time, and the time zone it is in." },
+  { name: "Add places", text: "Add the cities or time zones you want to compare. Your list is remembered on this device." },
+  { name: "Read across", text: "Each row shows the same moment in that place, with the day if it changes." },
+];
+const faqs = [
+  { question: "Is daylight saving time handled?", answer: "Yes. Times come from your device's time zone database, which includes summer time rules and past changes." },
+  { question: "Why is my city not listed?", answer: "Time zones are named after one main city, like America/New_York for most of the US east coast. Search for the country or a nearby big city." },
+];
+---
+
+<ToolLayout
+  title="Time Zone Converter — Compare Times Around the World | Zipizy"
+  description="Convert a time between time zones and compare several cities at once, with daylight saving time handled. Plan meetings across countries."
+  toolName="Time zone converter"
+  intro="See one moment in many places, with summer time handled."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <div class="z-grid-2">
+      <label class="z-field"><span>Date and time</span><input id="tz-when" type="datetime-local" class="z-input" /></label>
+      <label class="z-field"><span>In time zone</span><input id="tz-from" class="z-input" list="tz-list" /></label>
+    </div>
+    <div class="z-row">
+      <button id="tz-now" type="button" class="z-btn z-btn-sm">Now</button>
+    </div>
+    <ul id="tz-rows" class="z-list"></ul>
+    <form id="tz-add-form" class="z-row">
+      <input id="tz-add" class="z-input tz-add" list="tz-list" placeholder="Add a time zone, e.g. Tokyo or Europe/London" aria-label="Add a time zone" />
+      <button type="submit" class="z-btn">Add</button>
+    </form>
+    <datalist id="tz-list"></datalist>
+    <p id="tz-status" class="z-status" hidden></p>
+  </div>
+
+  <script>
+    import { $, setStatus } from "../../lib/ui";
+    const KEY = "zipizy-timezones";
+    const zones: string[] = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? ["UTC"];
+    if (!zones.includes("UTC")) zones.unshift("UTC");
+    const local = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const list = $("#tz-list");
+    list.replaceChildren(...zones.map((z) => new Option(z.replace(/_/g, " "), z)));
+    const when = $("#tz-when") as HTMLInputElement;
+    const from = $("#tz-from") as HTMLInputElement;
+    const rows = $("#tz-rows");
+    const status = $("#tz-status");
+    let saved: string[] = [];
+    try { saved = JSON.parse(localStorage.getItem(KEY) || "null") || []; } catch {}
+    if (!saved.length) saved = [local, "UTC", "America/New_York", "Europe/London", "Asia/Tokyo"].filter((z, i, a) => a.indexOf(z) === i && zones.includes(z));
+    from.value = local;
+
+    function resolveZone(text: string): string | undefined {
+      const t = text.trim().toLowerCase().replace(/\s+/g, "_");
+      if (!t) return undefined;
+      return zones.find((z) => z.toLowerCase() === t) ?? zones.find((z) => z.toLowerCase().endsWith("/" + t)) ?? zones.find((z) => z.toLowerCase().includes(t));
+    }
+
+    function offsetMinutes(zone: string, date: Date): number {
+      const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(date);
+      const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+      const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+      return Math.round((asUtc - date.getTime()) / 60000);
+    }
+
+    /** The UTC moment for a wall-clock time in a zone. */
+    function zonedToUtc(value: string, zone: string): Date {
+      const [d, t] = value.split("T");
+      const [y, m, day] = d.split("-").map(Number);
+      const [hh, mm] = t.split(":").map(Number);
+      const guess = Date.UTC(y, m - 1, day, hh, mm);
+      let utc = guess - offsetMinutes(zone, new Date(guess)) * 60000;
+      utc = guess - offsetMinutes(zone, new Date(utc)) * 60000;
+      return new Date(utc);
+    }
+
+    const fmtOffset = (min: number) => {
+      const s = min < 0 ? "−" : "+";
+      const a = Math.abs(min);
+      return `UTC${s}${Math.floor(a / 60)}${a % 60 ? ":" + String(a % 60).padStart(2, "0") : ""}`;
+    };
+
+    function setNow() {
+      const now = new Date();
+      const zone = resolveZone(from.value) ?? local;
+      const off = offsetMinutes(zone, now);
+      when.value = new Date(now.getTime() + off * 60000).toISOString().slice(0, 16);
+    }
+
+    function render() {
+      localStorage.setItem(KEY, JSON.stringify(saved));
+      const zone = resolveZone(from.value);
+      if (!zone || !when.value) {
+        setStatus(status, zone ? "" : "Choose a time zone from the list.", zone ? "info" : "error");
+        return;
+      }
+      setStatus(status, "");
+      const moment = zonedToUtc(when.value, zone);
+      const baseDay = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(moment);
+      rows.replaceChildren(
+        ...saved.map((z, index) => {
+          const li = document.createElement("li");
+          li.className = "z-list-item";
+          const name = document.createElement("div");
+          name.className = "z-grow";
+          const city = z.split("/").pop()!.replace(/_/g, " ");
+          name.innerHTML = "";
+          const strong = document.createElement("strong");
+          strong.textContent = city + (z === local ? " (you)" : "");
+          const sub = document.createElement("div");
+          sub.className = "z-muted z-small";
+          sub.textContent = `${z} · ${fmtOffset(offsetMinutes(z, moment))}`;
+          name.append(strong, sub);
+          const time = document.createElement("div");
+          time.className = "tz-time";
+          const day = new Intl.DateTimeFormat("en-CA", { timeZone: z }).format(moment);
+          time.textContent = new Intl.DateTimeFormat(undefined, { timeZone: z, hour: "numeric", minute: "2-digit" }).format(moment);
+          const date = document.createElement("div");
+          date.className = "z-muted z-small";
+          const diff = Math.round((Date.parse(day) - Date.parse(baseDay)) / 86400000);
+          date.textContent = new Intl.DateTimeFormat(undefined, { timeZone: z, weekday: "short", day: "numeric", month: "short" }).format(moment) + (diff ? ` (${diff > 0 ? "+" : ""}${diff} day)` : "");
+          const wrap = document.createElement("div");
+          wrap.className = "tz-right";
+          wrap.append(time, date);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "z-btn z-btn-sm z-btn-ghost";
+          remove.textContent = "Remove";
+          remove.setAttribute("aria-label", "Remove " + city);
+          remove.addEventListener("click", () => {
+            saved.splice(index, 1);
+            render();
+          });
+          li.append(name, wrap, remove);
+          return li;
+        }),
+      );
+    }
+
+    $("#tz-add-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = $("#tz-add") as HTMLInputElement;
+      const zone = resolveZone(input.value);
+      if (!zone) return setStatus(status, "No time zone matches “" + input.value + "”.", "error");
+      if (!saved.includes(zone)) saved.push(zone);
+      input.value = "";
+      render();
+    });
+    $("#tz-now").addEventListener("click", () => { setNow(); render(); });
+    when.addEventListener("input", render);
+    from.addEventListener("change", render);
+    setNow();
+    render();
+  </script>
+  <style>
+    .tz-right { text-align: right; }
+    .tz-time { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tz-add { flex: 1; min-width: 12rem; }
+  </style>
+</ToolLayout>

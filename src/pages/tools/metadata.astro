@@ -1,0 +1,467 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+
+const howTo = [
+  { name: "Open a file", text: "Choose a photo (JPEG, PNG, WebP), a PDF, or a Word, Excel or PowerPoint file." },
+  { name: "Check or change the details", text: "Edit the author, title, camera details or dates, or tick the option to remove location data." },
+  { name: "Save", text: "Press Save changes for an edited copy, or Remove all metadata for a clean copy." },
+];
+
+const faqs = [
+  {
+    question: "Which files and details are supported?",
+    answer:
+      "JPEG photos: camera, author, copyright, the date taken and GPS location. PNG: text fields and the stored time. WebP: EXIF and XMP can be removed. PDF: title, author, subject, keywords, creator, producer, created and modified dates. Word, Excel and PowerPoint: title, author, last saved by, company, created, modified and more.",
+  },
+  {
+    question: "Can I change the date and time?",
+    answer:
+      "Yes. Dates stored inside the file (date taken, created, last modified, last printed) can all be changed. The 'Date modified' that your computer shows for the file itself is set by your system when the file is saved. A browser can't set it, but the Zipizy desktop app can: it asks for the date and applies it when you save.",
+  },
+  {
+    question: "Does removing metadata change my photo or document?",
+    answer:
+      "No. Only the details are rewritten; the picture, pages and text stay the same. For JPEG photos the rotation and colour profile are kept so the photo still looks right.",
+  },
+  {
+    question: "Is my file uploaded?",
+    answer: "No. The file is read and rewritten on your device.",
+  },
+];
+---
+
+<ToolLayout
+  title="Metadata Editor — View, Edit & Remove Photo, PDF and Office Metadata | Zipizy"
+  description="See and change hidden details in photos, PDFs and Word, Excel or PowerPoint files: author, dates, camera and GPS. Remove them in one click. Runs on your device."
+  toolName="Metadata editor"
+  intro="See, change or remove the hidden details in photos, PDFs and Office documents, including dates and times."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone
+      id="md-input"
+      accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.xlsx,.pptx,.docm,.xlsm,.pptm,.dotx,.xltx,.potx,image/jpeg,image/png,image/webp,application/pdf"
+      hint="JPEG, PNG, WebP, PDF, Word, Excel, PowerPoint"
+    />
+    <p id="md-status" class="z-status" hidden></p>
+
+    <section id="md-editor" class="z-stack" hidden>
+      <div class="z-card md-summary">
+        <div>
+          <strong id="md-name"></strong>
+          <div class="z-muted z-small" id="md-facts"></div>
+        </div>
+        <span id="md-kind" class="z-badge"></span>
+      </div>
+
+      <p id="md-note" class="z-hint" hidden></p>
+
+      <form id="md-form" class="z-stack" autocomplete="off">
+        <div id="md-fields" class="z-grid-2"></div>
+
+        <div id="md-png" class="z-stack" hidden>
+          <div class="z-label">Text fields</div>
+          <div id="md-png-rows" class="z-stack"></div>
+          <div><button type="button" id="md-png-add" class="z-btn z-btn-sm">Add a field</button></div>
+        </div>
+
+        <div id="md-options" class="z-stack"></div>
+
+        <fieldset class="z-card md-filedate">
+          <legend class="z-label">Date modified on your computer</legend>
+          <p class="z-small z-muted" id="md-filedate-current"></p>
+          <div id="md-filedate-desktop" hidden>
+            <label class="z-field">
+              <span>Set "Date modified" when saving</span>
+              <input id="md-filedate" class="z-input" type="datetime-local" step="1" />
+            </label>
+          </div>
+          <p class="z-small z-muted" id="md-filedate-web">
+            A browser download always gets today's date from your system. To set this date too, use the Zipizy desktop app.
+          </p>
+        </fieldset>
+
+        <div class="z-row">
+          <button type="submit" class="z-btn z-btn-primary">Save changes</button>
+          <button type="button" id="md-strip" class="z-btn">Remove all metadata</button>
+          <button type="button" id="md-reset" class="z-btn z-btn-ghost">Choose another file</button>
+        </div>
+      </form>
+
+      <details id="md-all" class="z-card" hidden>
+        <summary>All details found in this file</summary>
+        <div class="md-table-wrap"><table class="z-table" id="md-all-table"></table></div>
+      </details>
+    </section>
+  </div>
+
+  <script>
+    import { $, formatBytes, setStatus, setupDropzone, downloadBlob } from "../../lib/ui";
+    import { detectKind, type FileKind } from "../../lib/meta/bytes";
+    import { toLocalInput, fromLocalInput, officeToInput, inputToOffice } from "../../lib/meta/dates";
+    import { isDesktop, desktopSave } from "../../lib/desktop";
+
+    const input = $("#md-input") as HTMLInputElement;
+    const zone = $("#md-input-zone");
+    const status = $("#md-status");
+    const editor = $("#md-editor");
+    const form = $("#md-form") as HTMLFormElement;
+    const fieldsEl = $("#md-fields");
+    const optionsEl = $("#md-options");
+    const note = $("#md-note");
+    const pngBox = $("#md-png");
+    const pngRows = $("#md-png-rows");
+    const allBox = $("#md-all") as HTMLDetailsElement;
+    const allTable = $("#md-all-table");
+    const fileDate = $("#md-filedate") as HTMLInputElement;
+
+    let file: File | null = null;
+    let bytes = new Uint8Array();
+    let kind: FileKind = "unknown";
+    // Holds the parsed Office package between reading and saving.
+    let officeDoc: unknown = null;
+
+    const MIME: Record<string, string> = {
+      jpeg: "image/jpeg",
+      png: "image/png",
+      webp: "image/webp",
+      pdf: "application/pdf",
+    };
+
+    if (isDesktop()) {
+      $("#md-filedate-desktop").hidden = false;
+      $("#md-filedate-web").hidden = true;
+    }
+
+    function addField(key: string, label: string, value: string, type: "text" | "date" | "number" = "text", wide = false) {
+      const wrap = document.createElement("label");
+      wrap.className = "z-field" + (wide ? " md-wide" : "");
+      const span = document.createElement("span");
+      span.textContent = label;
+      const el = document.createElement("input");
+      el.className = "z-input";
+      el.name = key;
+      el.dataset.kind = type;
+      if (type === "date") {
+        el.type = "datetime-local";
+        el.step = "1";
+      } else if (type === "number") {
+        el.type = "number";
+        el.min = "0";
+      } else el.type = "text";
+      el.value = value;
+      wrap.append(span, el);
+      fieldsEl.append(wrap);
+    }
+
+    function addOption(id: string, label: string, checked = false) {
+      const wrap = document.createElement("label");
+      wrap.className = "z-check";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.id = id;
+      box.checked = checked;
+      wrap.append(box, document.createTextNode(" " + label));
+      optionsEl.append(wrap);
+    }
+
+    function addPngRow(keyword = "", value = "") {
+      const row = document.createElement("div");
+      row.className = "md-png-row";
+      const k = document.createElement("input");
+      k.className = "z-input";
+      k.placeholder = "Name, e.g. Author";
+      k.value = keyword;
+      k.dataset.role = "keyword";
+      k.maxLength = 79;
+      const v = document.createElement("input");
+      v.className = "z-input";
+      v.placeholder = "Value";
+      v.value = value;
+      v.dataset.role = "value";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "z-btn z-btn-sm z-btn-ghost";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove this field");
+      remove.addEventListener("click", () => row.remove());
+      row.append(k, v, remove);
+      pngRows.append(row);
+    }
+
+    function values(): Record<string, string> {
+      const out: Record<string, string> = {};
+      fieldsEl.querySelectorAll<HTMLInputElement>("input").forEach((el) => (out[el.name] = el.value));
+      return out;
+    }
+
+    function checked(id: string) {
+      return (document.getElementById(id) as HTMLInputElement | null)?.checked ?? false;
+    }
+
+    function fillTable(rows: [string, string][]) {
+      allTable.replaceChildren();
+      for (const [k, v] of rows) {
+        const tr = document.createElement("tr");
+        const th = document.createElement("th");
+        th.textContent = k;
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.append(th, td);
+        allTable.append(tr);
+      }
+      allBox.hidden = rows.length === 0;
+    }
+
+    function describe(value: unknown): string {
+      if (value instanceof Date) return value.toLocaleString();
+      if (value instanceof Uint8Array || ArrayBuffer.isView(value)) return `(${(value as Uint8Array).length} bytes)`;
+      if (Array.isArray(value)) return value.length > 12 ? `(${value.length} values)` : value.join(", ");
+      if (value && typeof value === "object") return JSON.stringify(value).slice(0, 200);
+      return String(value);
+    }
+
+    async function showAllImageTags() {
+      try {
+        const exifr = (await import("exifr")).default;
+        const data = await exifr.parse(bytes, { tiff: true, exif: true, gps: true, xmp: true, iptc: true, icc: false, ifd1: false, mergeOutput: true });
+        const rows: [string, string][] = data
+          ? Object.entries(data)
+              .filter(([k]) => k !== "MakerNote" && k !== "UserComment")
+              .map(([k, v]) => [k, describe(v)])
+          : [];
+        fillTable(rows);
+      } catch {
+        fillTable([]);
+      }
+    }
+
+    async function load(f: File) {
+      setStatus(status, "");
+      file = f;
+      bytes = new Uint8Array(await f.arrayBuffer());
+      kind = detectKind(bytes, f.name);
+      fieldsEl.replaceChildren();
+      optionsEl.replaceChildren();
+      pngRows.replaceChildren();
+      pngBox.hidden = true;
+      note.hidden = true;
+      allBox.hidden = true;
+      officeDoc = null;
+      form.querySelector<HTMLButtonElement>('button[type="submit"]')!.hidden = false;
+
+      $("#md-name").textContent = f.name;
+      const modified = new Date(f.lastModified);
+      $("#md-facts").textContent = formatBytes(f.size) + (f.lastModified ? " · modified " + modified.toLocaleString() : "");
+      $("#md-filedate-current").textContent = f.lastModified
+        ? "Now: " + modified.toLocaleString()
+        : "Your browser did not share this file's date.";
+      fileDate.value = f.lastModified ? toLocalInput(modified) : "";
+
+      try {
+        if (kind === "jpeg") {
+          $("#md-kind").textContent = "JPEG photo";
+          const { jpegFields, readJpegFields } = await import("../../lib/meta/jpeg");
+          const read = readJpegFields(bytes);
+          for (const field of jpegFields) addField(field.key, field.label, read.values[field.key] ?? "", field.kind);
+          addOption("md-gps", read.hasGps ? "Remove location (GPS) — this photo has it" : "Remove location (GPS) — none found", read.hasGps);
+          addOption("md-thumb", "Remove the small preview copy stored inside", read.hasThumbnail);
+          showAllImageTags();
+        } else if (kind === "png") {
+          $("#md-kind").textContent = "PNG image";
+          const { readPngChunks, readPngText, readPngTime } = await import("../../lib/meta/png");
+          const chunks = readPngChunks(bytes);
+          const time = readPngTime(chunks);
+          addField("time", "Stored time", time ? toLocalInput(new Date(time)) : "", "date");
+          pngBox.hidden = false;
+          const text = readPngText(chunks);
+          for (const t of text) addPngRow(t.keyword, t.value);
+          if (!text.length) addPngRow();
+          const hasExif = chunks.some((c) => c.type === "eXIf");
+          addOption("md-png-exif", hasExif ? "Keep the EXIF block (camera details)" : "Keep the EXIF block (none found)", false);
+          if (hasExif) showAllImageTags();
+        } else if (kind === "webp") {
+          $("#md-kind").textContent = "WebP image";
+          const { webpInfo } = await import("../../lib/meta/webp");
+          const info = webpInfo(bytes);
+          note.textContent =
+            (info.hasExif || info.hasXmp
+              ? `This image has ${[info.hasExif && "EXIF", info.hasXmp && "XMP"].filter(Boolean).join(" and ")} metadata. `
+              : "No EXIF or XMP metadata found. ") + "WebP details can be viewed and removed here; to edit them, convert the image to JPEG first.";
+          note.hidden = false;
+          form.querySelector<HTMLButtonElement>('button[type="submit"]')!.hidden = true;
+          showAllImageTags();
+        } else if (kind === "pdf") {
+          $("#md-kind").textContent = "PDF";
+          const { readPdfInfo } = await import("../../lib/meta/pdf");
+          const info = await readPdfInfo(bytes);
+          addField("title", "Title", info.title, "text", true);
+          addField("author", "Author", info.author);
+          addField("subject", "Subject", info.subject);
+          addField("keywords", "Keywords (comma separated)", info.keywords, "text", true);
+          addField("creator", "Created with (app)", info.creator);
+          addField("producer", "PDF producer", info.producer);
+          addField("created", "Created", toLocalInput(info.created), "date");
+          addField("modified", "Last modified", toLocalInput(info.modified), "date");
+          addOption("md-xmp", info.hasXmp ? "Remove the XMP copy of these details (recommended)" : "Remove the XMP copy (none found)", info.hasXmp);
+          $("#md-facts").textContent += ` · ${info.pages} page${info.pages === 1 ? "" : "s"}`;
+        } else if (kind === "office") {
+          const { readOffice, officeFields } = await import("../../lib/meta/office");
+          const doc = readOffice(bytes);
+          officeDoc = doc;
+          $("#md-kind").textContent = doc.kind;
+          for (const field of officeFields) {
+            const raw = doc.values[field.key] ?? "";
+            addField(field.key, field.label, field.kind === "date" ? officeToInput(raw) : raw, field.kind, field.key === "title" || field.key === "description");
+          }
+          const fact: [string, string][] = Object.entries(doc.values).map(([k, v]) => [officeFields.find((f) => f.key === k)?.label ?? k, v]);
+          fillTable(fact);
+          if (doc.extras.length) {
+            note.textContent = `Also found: ${doc.extras.join(", ")}. Remove all metadata clears custom properties; comments stay in the document.`;
+            note.hidden = false;
+          }
+        } else {
+          throw new Error("This file type is not supported. Choose a JPEG, PNG, WebP, PDF, Word, Excel or PowerPoint file.");
+        }
+        editor.hidden = false;
+        zone.hidden = true;
+      } catch (error) {
+        editor.hidden = true;
+        zone.hidden = false;
+        setStatus(status, (error as Error).message, "error");
+      }
+    }
+
+    async function save(out: Uint8Array, label: string) {
+      if (!file) return;
+      const type = MIME[kind] || file.type || "application/octet-stream";
+      const name = file.name;
+      if (isDesktop()) {
+        const modified = fromLocalInput(fileDate.value);
+        const result = await desktopSave(out, name, { modified, accessed: modified });
+        if (!result || !result.saved) {
+          setStatus(status, result?.error ? "Not saved: " + result.error : "Save cancelled.", result?.error ? "error" : "info");
+          return;
+        }
+        setStatus(status, `${label} Saved to ${result.path}${modified ? ", date modified set to " + modified.toLocaleString() : ""}.`, "ok");
+        return;
+      }
+      downloadBlob(out, name, type);
+      setStatus(status, `${label} Your copy (${formatBytes(out.length)}) is downloading.`, "ok");
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        const v = values();
+        let out: Uint8Array;
+        if (kind === "jpeg") {
+          const { editJpeg } = await import("../../lib/meta/jpeg");
+          out = editJpeg(bytes, { values: v, removeGps: checked("md-gps"), removeThumbnail: checked("md-thumb") });
+        } else if (kind === "png") {
+          const { editPng } = await import("../../lib/meta/png");
+          const text = Array.from(pngRows.querySelectorAll(".md-png-row")).map((row) => ({
+            keyword: (row.querySelector('[data-role="keyword"]') as HTMLInputElement).value,
+            value: (row.querySelector('[data-role="value"]') as HTMLInputElement).value,
+          }));
+          out = editPng(bytes, { text, time: fromLocalInput(v.time), keepExif: checked("md-png-exif") });
+        } else if (kind === "pdf") {
+          const { writePdfInfo } = await import("../../lib/meta/pdf");
+          out = await writePdfInfo(bytes, {
+            title: v.title,
+            author: v.author,
+            subject: v.subject,
+            keywords: v.keywords,
+            creator: v.creator,
+            producer: v.producer,
+            created: fromLocalInput(v.created),
+            modified: fromLocalInput(v.modified),
+            removeXmp: checked("md-xmp"),
+          });
+        } else if (kind === "office") {
+          const { writeOffice, officeFields } = await import("../../lib/meta/office");
+          const next: Record<string, string> = {};
+          for (const field of officeFields) next[field.key] = field.kind === "date" ? inputToOffice(v[field.key]) : v[field.key];
+          out = writeOffice(officeDoc as Parameters<typeof writeOffice>[0], next);
+        } else return;
+        await save(out, "Changes saved.");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    $("#md-strip").addEventListener("click", async () => {
+      try {
+        let out: Uint8Array;
+        if (kind === "jpeg") out = (await import("../../lib/meta/jpeg")).stripJpeg(bytes);
+        else if (kind === "png") out = (await import("../../lib/meta/png")).stripPng(bytes);
+        else if (kind === "webp") out = (await import("../../lib/meta/webp")).stripWebp(bytes);
+        else if (kind === "pdf") out = await (await import("../../lib/meta/pdf")).stripPdf(bytes);
+        else if (kind === "office") {
+          const { stripOffice } = await import("../../lib/meta/office");
+          out = stripOffice(officeDoc as Parameters<typeof stripOffice>[0]);
+        } else return;
+        await save(out, "Metadata removed.");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+
+    $("#md-png-add").addEventListener("click", () => addPngRow());
+    $("#md-reset").addEventListener("click", () => {
+      editor.hidden = true;
+      zone.hidden = false;
+      setStatus(status, "");
+      file = null;
+    });
+
+    setupDropzone(zone, input, (files, skipped) => {
+      if (files[0]) load(files[0]);
+      else if (skipped) setStatus(status, "This file type is not supported.", "error");
+    });
+  </script>
+
+  <style>
+    .md-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      word-break: break-all;
+    }
+    :global(.md-wide) {
+      grid-column: 1 / -1;
+    }
+    :global(.md-png-row) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+      gap: 0.5rem;
+    }
+    .md-filedate {
+      margin: 0;
+    }
+    .md-filedate legend {
+      padding: 0 0.25rem;
+    }
+    .md-table-wrap {
+      overflow-x: auto;
+      margin-top: 0.75rem;
+    }
+    #md-all-table :global(th) {
+      text-align: left;
+      white-space: nowrap;
+      padding-right: 1rem;
+      vertical-align: top;
+    }
+    #md-all-table :global(td) {
+      word-break: break-word;
+    }
+    @media (max-width: 560px) {
+      :global(.md-png-row) {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</ToolLayout>

@@ -1,0 +1,132 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Pick what you are measuring", text: "Length, weight, temperature, volume, area, speed, time, data, pressure or energy." },
+  { name: "Type a number", text: "Type in either box. The other box updates as you type." },
+  { name: "Swap if needed", text: "Press Swap to turn the conversion around." },
+];
+const faqs = [
+  { question: "How accurate are the results?", answer: "Conversions use exact international definitions (for example 1 inch = 2.54 cm) and are shown to 10 significant digits." },
+  { question: "Which gallon and cup are used?", answer: "US cups, spoons and fluid ounces, with both US and UK gallons listed separately." },
+];
+---
+
+<ToolLayout
+  title="Unit Converter — Length, Weight, Temperature, Volume & More | Zipizy"
+  description="Convert length, weight, temperature, volume, area, speed, time, data size, pressure and energy. Instant, accurate and works offline."
+  toolName="Unit converter"
+  intro="Convert between metric and imperial units as you type."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <div class="z-tabs uc-tabs" role="tablist" aria-label="What to convert" id="uc-tabs"></div>
+    <div class="uc-grid">
+      <div class="z-stack">
+        <input id="uc-a" class="z-input z-big" inputmode="decimal" aria-label="Value to convert" value="1" />
+        <select id="uc-ua" class="z-select" aria-label="From unit"></select>
+      </div>
+      <button id="uc-swap" type="button" class="z-btn uc-swap" aria-label="Swap units">⇄</button>
+      <div class="z-stack">
+        <input id="uc-b" class="z-input z-big" inputmode="decimal" aria-label="Converted value" />
+        <select id="uc-ub" class="z-select" aria-label="To unit"></select>
+      </div>
+    </div>
+    <p id="uc-formula" class="z-muted z-small"></p>
+    <details class="z-card">
+      <summary>All units</summary>
+      <table class="z-table" id="uc-all"></table>
+    </details>
+  </div>
+
+  <script>
+    import { $ } from "../../lib/ui";
+    import { quantities, convert, formatNumber, findQuantity } from "../../lib/units";
+    const tabs = $("#uc-tabs");
+    const a = $("#uc-a") as HTMLInputElement;
+    const b = $("#uc-b") as HTMLInputElement;
+    const ua = $("#uc-ua") as HTMLSelectElement;
+    const ub = $("#uc-ub") as HTMLSelectElement;
+    const all = $("#uc-all");
+    let qid = "length";
+    const defaults: Record<string, [string, string]> = {
+      length: ["m", "ft"], mass: ["kg", "lb"], temperature: ["c", "f"], volume: ["l", "gal"], area: ["m2", "ft2"],
+      speed: ["kmh", "mph"], time: ["h", "min"], data: ["gb", "mb"], pressure: ["bar", "psi"], energy: ["kcal", "kj"],
+    };
+    const parse = (v: string) => Number(v.replace(/\s/g, "").replace(/,(?=\d{3}\b)/g, "").replace(",", "."));
+    for (const q of quantities) {
+      const t = document.createElement("button");
+      t.type = "button";
+      t.role = "tab";
+      t.textContent = q.name;
+      t.dataset.q = q.id;
+      t.setAttribute("aria-selected", String(q.id === qid));
+      t.addEventListener("click", () => select(q.id));
+      tabs.append(t);
+    }
+    function select(id: string) {
+      qid = id;
+      tabs.querySelectorAll("button").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.q === id)));
+      const q = findQuantity(id);
+      for (const sel of [ua, ub]) {
+        sel.replaceChildren(...q.units.map((u) => new Option(`${u.name} (${u.symbol})`, u.id)));
+      }
+      ua.value = defaults[id][0];
+      ub.value = defaults[id][1];
+      fromA();
+    }
+    function render(source: "a" | "b") {
+      const src = source === "a" ? a : b;
+      const dst = source === "a" ? b : a;
+      const v = parse(src.value);
+      if (src.value.trim() === "" || !Number.isFinite(v)) {
+        dst.value = "";
+        all.replaceChildren();
+        $("#uc-formula").textContent = "";
+        return;
+      }
+      const from = source === "a" ? ua.value : ub.value;
+      const to = source === "a" ? ub.value : ua.value;
+      dst.value = formatNumber(convert(v, qid, from, to));
+      const q = findQuantity(qid);
+      const fu = q.units.find((u) => u.id === ua.value)!;
+      const tu = q.units.find((u) => u.id === ub.value)!;
+      $("#uc-formula").textContent = `1 ${fu.symbol} = ${formatNumber(convert(1, qid, fu.id, tu.id))} ${tu.symbol}`;
+      const base = parse(a.value);
+      all.replaceChildren(
+        ...q.units.map((u) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.textContent = u.name;
+          const td = document.createElement("td");
+          td.className = "z-mono";
+          td.textContent = formatNumber(convert(base, qid, ua.value, u.id)) + " " + u.symbol;
+          tr.append(th, td);
+          return tr;
+        }),
+      );
+    }
+    const fromA = () => render("a");
+    a.addEventListener("input", fromA);
+    b.addEventListener("input", () => render("b"));
+    ua.addEventListener("change", fromA);
+    ub.addEventListener("change", fromA);
+    $("#uc-swap").addEventListener("click", () => {
+      const t = ua.value;
+      ua.value = ub.value;
+      ub.value = t;
+      fromA();
+    });
+    select(qid);
+  </script>
+  <style>
+    .uc-tabs { flex-wrap: wrap; }
+    .uc-grid { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.75rem; align-items: start; }
+    .uc-swap { margin-top: 0.4rem; }
+    #uc-all :global(th) { text-align: left; font-weight: 500; }
+    @media (max-width: 560px) {
+      .uc-grid { grid-template-columns: 1fr; }
+      .uc-swap { justify-self: center; margin: 0; }
+    }
+  </style>
+</ToolLayout>

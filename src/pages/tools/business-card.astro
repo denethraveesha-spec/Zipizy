@@ -1,0 +1,161 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Type your details", text: "Only the fields you fill in are shown on the card." },
+  { name: "Pick a layout", text: "Choose a style and whether to add a QR code that saves your contact." },
+  { name: "Print", text: "Press Print sheet for ten cards on one A4 or Letter page, or save it as a PDF for a print shop." },
+];
+const faqs = [
+  { question: "What size are the cards?", answer: "85 × 55 mm, the common card size in most of the world (close to the US 3.5 × 2 in). The sheet has ten cards with thin cut guides." },
+  { question: "What does the QR code do?", answer: "Scanning it with a phone camera offers to save your name, phone, email and website as a contact." },
+];
+---
+
+<ToolLayout
+  title="Business Card Maker — Print-Ready Cards with QR Code | Zipizy"
+  description="Design a clean business card with an optional contact QR code, then print ten per page or save a PDF. Free, private, no sign-up."
+  toolName="Business card maker"
+  intro="A clean business card with a contact QR code, ready to print ten per page."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="bc-layout">
+    <form id="bc-form" class="z-stack" autocomplete="off">
+      <div class="z-grid-2">
+        <label class="z-field"><span>Name</span><input name="name" class="z-input" value="Alex Morgan" /></label>
+        <label class="z-field"><span>Job title</span><input name="title" class="z-input" value="Product Designer" /></label>
+        <label class="z-field"><span>Company</span><input name="company" class="z-input" value="Northwind Studio" /></label>
+        <label class="z-field"><span>Phone</span><input name="phone" class="z-input" value="+1 555 010 2030" /></label>
+        <label class="z-field"><span>Email</span><input name="email" type="email" class="z-input" value="alex@example.com" /></label>
+        <label class="z-field"><span>Website</span><input name="website" class="z-input" value="example.com" /></label>
+      </div>
+      <label class="z-field"><span>Address</span><input name="address" class="z-input" /></label>
+      <div class="z-grid-2">
+        <label class="z-field"><span>Layout</span>
+          <select name="layout" class="z-select"><option value="classic">Classic</option><option value="center">Centred</option><option value="bold">Bold band</option></select>
+        </label>
+        <label class="z-field"><span>Paper</span>
+          <select name="paper" class="z-select"><option value="A4">A4</option><option value="Letter">US Letter</option></select>
+        </label>
+      </div>
+      <label class="z-check"><input type="checkbox" name="qr" checked /> Add a QR code that saves my contact</label>
+      <div class="z-row">
+        <button type="button" id="bc-print" class="z-btn z-btn-primary">Print sheet / save PDF</button>
+      </div>
+    </form>
+    <div class="z-stack">
+      <div class="z-label">Preview</div>
+      <div id="bc-preview"></div>
+    </div>
+  </div>
+  <div id="bc-sheet" class="bc-sheet" aria-hidden="true"></div>
+
+  <script>
+    import { $ } from "../../lib/ui";
+    import QRCode from "qrcode";
+    const form = $("#bc-form") as HTMLFormElement;
+    const KEY = "zipizy-business-card";
+    const get = (n: string) => (form.elements.namedItem(n) as HTMLInputElement);
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved) for (const [k, v] of Object.entries(saved)) {
+        const el = get(k);
+        if (!el) continue;
+        if (el.type === "checkbox") el.checked = !!v;
+        else el.value = String(v);
+      }
+    } catch {}
+    const vEscape = (s: string) => s.replace(/([\;,])/g, "\\$1").replace(/\n/g, "\\n");
+    function vcard(d: Record<string, string>) {
+      const lines = ["BEGIN:VCARD", "VERSION:3.0", `FN:${vEscape(d.name)}`, `N:${vEscape(d.name.split(" ").slice(-1).join(""))};${vEscape(d.name.split(" ").slice(0, -1).join(" "))};;;`];
+      if (d.company) lines.push(`ORG:${vEscape(d.company)}`);
+      if (d.title) lines.push(`TITLE:${vEscape(d.title)}`);
+      if (d.phone) lines.push(`TEL;TYPE=CELL:${d.phone}`);
+      if (d.email) lines.push(`EMAIL:${d.email}`);
+      if (d.website) lines.push(`URL:${/^https?:/i.test(d.website) ? d.website : "https://" + d.website}`);
+      if (d.address) lines.push(`ADR:;;${vEscape(d.address)};;;;`);
+      lines.push("END:VCARD");
+      return lines.join("\n");
+    }
+    function card(d: Record<string, string>, qr: string) {
+      const el = document.createElement("div");
+      el.className = "bc-card bc-" + d.layout;
+      const info = document.createElement("div");
+      info.className = "bc-info";
+      const add = (cls: string, value: string) => {
+        if (!value) return;
+        const p = document.createElement("div");
+        p.className = cls;
+        p.textContent = value;
+        info.append(p);
+      };
+      add("bc-name", d.name);
+      add("bc-title", [d.title, d.company].filter(Boolean).join(" · "));
+      const contact = document.createElement("div");
+      contact.className = "bc-contact";
+      info.append(contact);
+      for (const v of [d.phone, d.email, d.website, d.address]) {
+        if (!v) continue;
+        const p = document.createElement("div");
+        p.textContent = v;
+        contact.append(p);
+      }
+      el.append(info);
+      if (qr) {
+        const img = document.createElement("img");
+        img.src = qr;
+        img.alt = "";
+        img.className = "bc-qr";
+        el.append(img);
+      }
+      return el;
+    }
+    async function render() {
+      const d: Record<string, string> = {};
+      for (const el of Array.from(form.elements) as HTMLInputElement[]) if (el.name) d[el.name] = el.type === "checkbox" ? (el.checked ? "1" : "") : el.value.trim();
+      localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, get(k).type === "checkbox" ? !!v : v]))));
+      const qr = d.qr && d.name ? await QRCode.toDataURL(vcard(d), { margin: 0, width: 300, errorCorrectionLevel: "M", color: { dark: "#111111", light: "#ffffff" } }) : "";
+      $("#bc-preview").replaceChildren(card(d, qr));
+      const sheet = $("#bc-sheet");
+      sheet.dataset.paper = d.paper;
+      sheet.replaceChildren(...Array.from({ length: 10 }, () => card(d, qr)));
+      document.documentElement.dataset.bcPaper = d.paper;
+    }
+    form.addEventListener("input", render);
+    $("#bc-print").addEventListener("click", () => window.print());
+    render();
+  </script>
+
+  <style>
+    .bc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    @media (max-width: 1000px) { .bc-layout { grid-template-columns: 1fr; } }
+    :global(.bc-card) {
+      width: 85mm; height: 55mm; box-sizing: border-box; background: #fff; color: #111;
+      padding: 5mm 5.5mm; display: flex; justify-content: space-between; gap: 3mm;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; position: relative;
+    }
+    #bc-preview :global(.bc-card) { border: 1px solid var(--line); border-radius: 6px; transform-origin: top left; max-width: 100%; }
+    :global(.bc-info) { display: flex; flex-direction: column; min-width: 0; }
+    :global(.bc-name) { font-size: 13pt; font-weight: 700; line-height: 1.15; }
+    :global(.bc-title) { font-size: 8pt; color: #555; margin-top: 1mm; }
+    :global(.bc-contact) { margin-top: auto; font-size: 7.5pt; line-height: 1.45; word-break: break-word; }
+    :global(.bc-qr) { width: 19mm; height: 19mm; align-self: flex-end; flex: none; }
+    :global(.bc-center) { flex-direction: column; align-items: center; text-align: center; }
+    :global(.bc-center .bc-info) { align-items: center; flex: 1; }
+    :global(.bc-center .bc-qr) { display: none; }
+    :global(.bc-bold) { padding-top: 13mm; }
+    :global(.bc-bold::before) { content: ""; position: absolute; inset: 0 0 auto 0; height: 8mm; background: #111; }
+    .bc-sheet { display: none; }
+    @media print {
+      :global(body *) { visibility: hidden !important; }
+      .bc-sheet, .bc-sheet :global(*) { visibility: visible !important; }
+      .bc-sheet {
+        display: grid; position: absolute; left: 0; top: 0; grid-template-columns: repeat(2, 85mm); grid-auto-rows: 55mm;
+        gap: 0; justify-content: center; width: 100%;
+      }
+      .bc-sheet :global(.bc-card) { outline: 0.2mm dashed #bbb; outline-offset: -0.1mm; }
+    }
+    @page { margin: 10mm; }
+  </style>
+</ToolLayout>

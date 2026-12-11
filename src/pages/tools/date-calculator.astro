@@ -1,0 +1,122 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Choose a calculation", text: "Find the time between two dates, or add or subtract time from a date." },
+  { name: "Pick the dates", text: "Results update as you change them." },
+];
+const faqs = [
+  { question: "How are months counted?", answer: "Like an age: whole months first, then the days left over. 31 January plus one month is the last day of February." },
+  { question: "What are working days?", answer: "Monday to Friday. Public holidays differ by country, so they are not removed." },
+  { question: "Does 'include the end date' matter?", answer: "Turn it on when both the first and last day count, for example a hotel stay counted in days or a leave request." },
+];
+---
+
+<ToolLayout
+  title="Date Calculator — Days Between Dates, Age & Add Days | Zipizy"
+  description="Count the days, weeks, months and working days between two dates, work out an age, or add and subtract days, weeks, months and years."
+  toolName="Date calculator"
+  intro="Days between dates, ages and deadlines, worked out on your device."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <div class="z-tabs" role="tablist" aria-label="Calculation">
+      <button type="button" role="tab" aria-selected="true" data-mode="between">Between two dates</button>
+      <button type="button" role="tab" aria-selected="false" data-mode="add">Add or subtract</button>
+    </div>
+
+    <section id="dc-between" class="z-stack">
+      <div class="z-grid-2">
+        <label class="z-field"><span>Start date</span><input id="dc-a" type="date" class="z-input" /></label>
+        <label class="z-field"><span>End date</span><input id="dc-b" type="date" class="z-input" /></label>
+      </div>
+      <label class="z-check"><input type="checkbox" id="dc-inc" /> Include the end date</label>
+      <div class="z-card">
+        <div id="dc-main" class="z-big"></div>
+        <ul id="dc-more" class="z-muted dc-more"></ul>
+      </div>
+    </section>
+
+    <section id="dc-add" class="z-stack" hidden>
+      <label class="z-field"><span>Start date</span><input id="dc-s" type="date" class="z-input" /></label>
+      <div class="z-row">
+        <select id="dc-op" class="z-select dc-op" aria-label="Add or subtract"><option value="1">Add</option><option value="-1">Subtract</option></select>
+        <label class="z-field dc-n"><span>Years</span><input id="dc-y" type="number" class="z-input" value="0" /></label>
+        <label class="z-field dc-n"><span>Months</span><input id="dc-m" type="number" class="z-input" value="0" /></label>
+        <label class="z-field dc-n"><span>Weeks</span><input id="dc-w" type="number" class="z-input" value="0" /></label>
+        <label class="z-field dc-n"><span>Days</span><input id="dc-d" type="number" class="z-input" value="30" /></label>
+      </div>
+      <label class="z-check"><input type="checkbox" id="dc-work" /> Count days as working days (Mon–Fri)</label>
+      <div class="z-card"><div id="dc-result" class="z-big"></div><div id="dc-result-sub" class="z-muted"></div></div>
+    </section>
+    <p id="dc-status" class="z-status" hidden></p>
+  </div>
+
+  <script>
+    import { $, setStatus } from "../../lib/ui";
+    import { parseYMD, formatYMD, difference, addToDate, addWeekdays, weekday } from "../../lib/datecalc";
+    const today = new Date();
+    const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const val = (id: string) => ($(id) as HTMLInputElement).value;
+    const n = (id: string) => Math.trunc(Number(val(id)) || 0);
+    const status = $("#dc-status");
+    ($("#dc-a") as HTMLInputElement).value = iso(today);
+    ($("#dc-b") as HTMLInputElement).value = iso(new Date(today.getFullYear(), 11, 31));
+    ($("#dc-s") as HTMLInputElement).value = iso(today);
+    const longDate = (s: string) => {
+      const y = parseYMD(s);
+      return new Date(y.y, y.m - 1, y.d).toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    };
+    const plural = (v: number, w: string) => `${v.toLocaleString()} ${w}${v === 1 ? "" : "s"}`;
+    function between() {
+      if (!val("#dc-a") || !val("#dc-b")) return;
+      const d = difference(parseYMD(val("#dc-a")), parseYMD(val("#dc-b")), ($("#dc-inc") as HTMLInputElement).checked);
+      const parts = [d.years && plural(d.years, "year"), d.months && plural(d.months, "month"), plural(d.days, "day")].filter(Boolean);
+      $("#dc-main").textContent = (d.negative ? "−" : "") + parts.join(", ");
+      const items = [
+        plural(d.totalDays, "day") + " in total",
+        `${plural(d.weeks, "week")} and ${plural(d.totalDays % 7, "day")}`,
+        plural(d.weekdays, "working day") + " (Mon–Fri)",
+        plural(d.totalDays * 24, "hour"),
+      ];
+      $("#dc-more").replaceChildren(...items.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    }
+    function add() {
+      if (!val("#dc-s")) return;
+      const sign = Number(val("#dc-op"));
+      const start = parseYMD(val("#dc-s"));
+      let r = addToDate(start, sign * n("#dc-y"), sign * n("#dc-m"), 0);
+      const days = n("#dc-w") * 7 + n("#dc-d");
+      r = ($("#dc-work") as HTMLInputElement).checked
+        ? addWeekdays(r, sign * days)
+        : addToDate(r, 0, 0, sign * days);
+      const s = formatYMD(r);
+      $("#dc-result").textContent = longDate(s);
+      const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      $("#dc-result-sub").textContent = s + (weekday(r) === 0 || weekday(r) === 6 ? ` · falls on a ${names[weekday(r)]}` : "");
+    }
+    function run() {
+      try {
+        setStatus(status, "");
+        between();
+        add();
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((tab) =>
+      tab.addEventListener("click", () => {
+        document.querySelectorAll("[data-mode]").forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+        $("#dc-between").hidden = tab.dataset.mode !== "between";
+        $("#dc-add").hidden = tab.dataset.mode !== "add";
+      }),
+    );
+    document.querySelectorAll(".tool-widget input, .tool-widget select").forEach((el) => el.addEventListener("input", run));
+    run();
+  </script>
+  <style>
+    .dc-more { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+    .dc-n { width: 6.5rem; }
+    .dc-op { width: auto; align-self: end; }
+  </style>
+</ToolLayout>

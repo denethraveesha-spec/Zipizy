@@ -1,0 +1,120 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Fill in your details", text: "Leave a field empty to hide it." },
+  { name: "Copy the signature", text: "Press Copy signature, then paste it into your email app's signature settings." },
+  { name: "Or copy the HTML", text: "Some apps, like Apple Mail and Thunderbird, accept the HTML code instead." },
+];
+const faqs = [
+  { question: "Where do I paste it in Gmail?", answer: "Settings → See all settings → General → Signature → Create new, then paste. In Outlook: Settings → Mail → Compose and reply → Email signature." },
+  { question: "Can I add a photo or logo?", answer: "Paste the web address of an image that is already online (for example your website's logo). Email apps don't keep images that are pasted from your computer into a signature." },
+];
+---
+
+<ToolLayout
+  title="Email Signature Generator — For Gmail, Outlook & Apple Mail | Zipizy"
+  description="Make a clean HTML email signature with your name, title, contact details and links. Copy it into Gmail, Outlook, Apple Mail or Thunderbird."
+  toolName="Email signature generator"
+  intro="A clean email signature for Gmail, Outlook and Apple Mail."
+  howTo={howTo}
+  faqs={faqs}
+  wide
+>
+  <div class="es-layout">
+    <form id="es-form" class="z-stack" autocomplete="off">
+      <div class="z-grid-2">
+        <label class="z-field"><span>Name</span><input name="name" class="z-input" value="Alex Morgan" /></label>
+        <label class="z-field"><span>Job title</span><input name="title" class="z-input" value="Product Designer" /></label>
+        <label class="z-field"><span>Company</span><input name="company" class="z-input" value="Northwind Studio" /></label>
+        <label class="z-field"><span>Phone</span><input name="phone" class="z-input" value="+1 555 010 2030" /></label>
+        <label class="z-field"><span>Email</span><input name="email" type="email" class="z-input" value="alex@example.com" /></label>
+        <label class="z-field"><span>Website</span><input name="website" class="z-input" value="https://example.com" /></label>
+        <label class="z-field"><span>LinkedIn</span><input name="linkedin" class="z-input" placeholder="https://linkedin.com/in/…" /></label>
+        <label class="z-field"><span>X / Twitter</span><input name="x" class="z-input" placeholder="https://x.com/…" /></label>
+        <label class="z-field"><span>Image address (logo or photo)</span><input name="image" class="z-input" placeholder="https://…/logo.png" /></label>
+        <label class="z-field"><span>Accent colour</span><input name="color" type="color" class="z-input es-color" value="#111111" /></label>
+      </div>
+      <label class="z-field"><span>Address or note</span><input name="address" class="z-input" /></label>
+      <div class="z-row">
+        <button type="button" id="es-copy" class="z-btn z-btn-primary">Copy signature</button>
+        <button type="button" id="es-html" class="z-btn">Copy HTML</button>
+      </div>
+      <p id="es-status" class="z-status" hidden></p>
+    </form>
+    <div class="z-stack">
+      <div class="z-label">Preview</div>
+      <div class="es-preview"><div id="es-out"></div></div>
+    </div>
+  </div>
+  <script>
+    import { $, copyText, setStatus } from "../../lib/ui";
+    const form = $("#es-form") as HTMLFormElement;
+    const out = $("#es-out");
+    const status = $("#es-status");
+    const KEY = "zipizy-email-signature";
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+      if (saved) for (const [k, v] of Object.entries(saved)) {
+        const el = form.elements.namedItem(k) as HTMLInputElement | null;
+        if (el) el.value = String(v);
+      }
+    } catch {}
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : u ? "https://" + u : "");
+    const color = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#111111");
+    function html(d: Record<string, string>) {
+      const c = color(d.color);
+      const font = "font-family:Arial,Helvetica,sans-serif;";
+      const line = (label: string, value: string, href = "") =>
+        value ? `<tr><td style="${font}font-size:12px;color:#555;padding:1px 0;">${label ? `<span style="color:${c};font-weight:bold;">${label}</span>&nbsp;` : ""}${href ? `<a href="${esc(href)}" style="color:#333;text-decoration:none;">${esc(value)}</a>` : esc(value)}</td></tr>` : "";
+      const links = [["LinkedIn", d.linkedin], ["X", d.x]].filter(([, u]) => u).map(([n, u]) => `<a href="${esc(safeUrl(u))}" style="color:${c};text-decoration:none;font-weight:bold;">${n}</a>`).join(" &nbsp;·&nbsp; ");
+      const img = d.image && /^https:\/\//i.test(d.image) ? `<td style="padding-right:14px;vertical-align:top;"><img src="${esc(d.image)}" alt="" width="72" style="display:block;max-width:72px;border-radius:6px;" /></td>` : "";
+      return `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>${img}<td style="vertical-align:top;border-left:3px solid ${c};padding-left:12px;"><table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">` +
+        (d.name ? `<tr><td style="${font}font-size:16px;font-weight:bold;color:#111;padding-bottom:2px;">${esc(d.name)}</td></tr>` : "") +
+        (d.title || d.company ? `<tr><td style="${font}font-size:13px;color:#555;padding-bottom:6px;">${esc([d.title, d.company].filter(Boolean).join(" · "))}</td></tr>` : "") +
+        line("P", d.phone, d.phone ? "tel:" + d.phone.replace(/[^\d+]/g, "") : "") +
+        line("E", d.email, d.email ? "mailto:" + d.email : "") +
+        line("W", d.website.replace(/^https?:\/\//i, ""), safeUrl(d.website)) +
+        line("", d.address) +
+        (links ? `<tr><td style="${font}font-size:12px;padding-top:6px;">${links}</td></tr>` : "") +
+        `</table></td></tr></table>`;
+    }
+    let current = "";
+    function render() {
+      const d: Record<string, string> = {};
+      for (const el of Array.from(form.elements) as HTMLInputElement[]) if (el.name) d[el.name] = el.value.trim();
+      localStorage.setItem(KEY, JSON.stringify(d));
+      current = html(d);
+      out.innerHTML = current;
+    }
+    form.addEventListener("input", render);
+    $("#es-copy").addEventListener("click", async (event) => {
+      const btn = event.currentTarget as HTMLElement;
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "text/html": new Blob([current], { type: "text/html" }), "text/plain": new Blob([out.innerText], { type: "text/plain" }) }),
+        ]);
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy signature"), 1400);
+        setStatus(status, "Copied. Paste it into your email app's signature settings.", "ok");
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(out);
+        const sel = getSelection()!;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        const ok = document.execCommand("copy");
+        sel.removeAllRanges();
+        setStatus(status, ok ? "Copied. Paste it into your email app's signature settings." : "Select the preview and copy it with Ctrl+C (Cmd+C on Mac).", ok ? "ok" : "warn");
+      }
+    });
+    $("#es-html").addEventListener("click", (event) => copyText(current, event.currentTarget as HTMLElement));
+    render();
+  </script>
+  <style>
+    .es-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    @media (max-width: 1000px) { .es-layout { grid-template-columns: 1fr; } }
+    .es-preview { background: #fff; color: #111; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 1.25rem; overflow-x: auto; }
+    .es-color { padding: 0.2rem; height: 2.6rem; }
+  </style>
+</ToolLayout>

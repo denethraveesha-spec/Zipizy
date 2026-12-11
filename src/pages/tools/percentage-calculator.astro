@@ -1,0 +1,74 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+const howTo = [
+  { name: "Pick the question", text: "Each card answers one common percentage question." },
+  { name: "Fill in the numbers", text: "Answers update as you type." },
+];
+const faqs = [
+  { question: "How is percentage change worked out?", answer: "(new − old) ÷ old × 100. A rise from 50 to 75 is +50%; a fall from 75 to 50 is −33.33%." },
+  { question: "How do I add tax or a tip?", answer: "Use 'Add or remove a percentage'. Adding 15% to 80 gives 92." },
+];
+---
+
+<ToolLayout
+  title="Percentage Calculator — % of, Change, Increase & Discount | Zipizy"
+  description="Work out a percentage of a number, what percent one number is of another, percentage change, and add or remove a percentage for tax, tips and discounts."
+  toolName="Percentage calculator"
+  intro="Answers to everyday percentage questions as you type."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <div class="z-card pc-row" data-calc="of">
+      <span>What is</span><input class="z-input" inputmode="decimal" value="15" aria-label="Percent" /><span>% of</span><input class="z-input" inputmode="decimal" value="200" aria-label="Number" /><span>?</span>
+      <output class="z-big"></output>
+    </div>
+    <div class="z-card pc-row" data-calc="is">
+      <input class="z-input" inputmode="decimal" value="30" aria-label="Part" /><span>is what % of</span><input class="z-input" inputmode="decimal" value="120" aria-label="Whole" /><span>?</span>
+      <output class="z-big"></output>
+    </div>
+    <div class="z-card pc-row" data-calc="change">
+      <span>Change from</span><input class="z-input" inputmode="decimal" value="50" aria-label="Old value" /><span>to</span><input class="z-input" inputmode="decimal" value="75" aria-label="New value" />
+      <output class="z-big"></output>
+    </div>
+    <div class="z-card pc-row" data-calc="add">
+      <input class="z-input" inputmode="decimal" value="80" aria-label="Amount" />
+      <select class="z-select" aria-label="Add or remove"><option value="1">plus</option><option value="-1">minus</option></select>
+      <input class="z-input" inputmode="decimal" value="15" aria-label="Percent" /><span>%</span>
+      <output class="z-big"></output>
+    </div>
+    <div class="z-card pc-row" data-calc="reverse">
+      <input class="z-input" inputmode="decimal" value="92" aria-label="Final amount" /><span>is the price after adding</span><input class="z-input" inputmode="decimal" value="15" aria-label="Percent" /><span>%. Before:</span>
+      <output class="z-big"></output>
+    </div>
+  </div>
+  <script>
+    const num = (el: Element) => Number((el as HTMLInputElement).value.replace(",", "."));
+    const fmt = (v: number, suffix = "") =>
+      Number.isFinite(v) ? Number(v.toFixed(4)).toLocaleString(undefined, { maximumFractionDigits: 4 }) + suffix : "—";
+    function run(card: HTMLElement) {
+      const f = card.querySelectorAll("input, select");
+      const out = card.querySelector("output")!;
+      const k = card.dataset.calc;
+      if (k === "of") out.textContent = fmt((num(f[0]) / 100) * num(f[1]));
+      if (k === "is") out.textContent = num(f[1]) === 0 ? "—" : fmt((num(f[0]) / num(f[1])) * 100, "%");
+      if (k === "change") {
+        const old = num(f[0]);
+        const v = old === 0 ? NaN : ((num(f[1]) - old) / Math.abs(old)) * 100;
+        out.textContent = Number.isFinite(v) ? (v > 0 ? "+" : "") + fmt(v, "%") : "—";
+      }
+      if (k === "add") out.textContent = fmt(num(f[0]) * (1 + (Number((f[1] as HTMLSelectElement).value) * num(f[2])) / 100));
+      if (k === "reverse") out.textContent = fmt(num(f[0]) / (1 + num(f[1]) / 100));
+    }
+    document.querySelectorAll<HTMLElement>("[data-calc]").forEach((card) => {
+      card.addEventListener("input", () => run(card));
+      run(card);
+    });
+  </script>
+  <style>
+    .pc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+    .pc-row .z-input { width: 7.5rem; }
+    .pc-row .z-select { width: auto; }
+    .pc-row output { margin-left: auto; font-weight: 700; }
+  </style>
+</ToolLayout>
