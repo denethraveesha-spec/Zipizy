@@ -1,0 +1,205 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Icon from "../../components/Icon.astro";
+import { categories, tools } from "../../data/tools";
+import { icons } from "../../data/icons";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const withBase = (path: string) => base + path;
+const groups = categories
+  .map((c) => ({ ...c, tools: tools.filter((t) => t.category === c.id) }))
+  .filter((g) => g.tools.length);
+const searchData = tools.map((t) => ({
+  id: t.id,
+  name: t.name,
+  description: t.description,
+  keywords: t.keywords,
+  categoryName: categories.find((c) => c.id === t.category)!.name,
+}));
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Zipizy",
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Any",
+  offers: { "@type": "Offer", price: "0" },
+  description: "Free, private tools for PDFs, images, audio, video, QR codes and everyday files. Everything runs on your device.",
+};
+---
+
+<Layout
+  title="All tools — Zipizy"
+  description="Over 50 free tools for PDFs, images, audio, video, QR codes, scanning and everyday tasks. Files never leave your device. Works offline, on phone and computer."
+>
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <main class="home">
+    <section class="hero">
+      <h1>All tools</h1>
+      <p class="lead">{tools.length} free tools for PDFs, images, video, QR codes and more. Your files stay on your device.</p>
+      <label class="home-search">
+        <Icon d={icons.search} size={18} />
+        <input id="home-q" type="search" placeholder={`Search ${tools.length} tools`} autocomplete="off" aria-label="Search tools" />
+      </label>
+      <nav class="chips" aria-label="Categories">
+        {groups.map((g) => <a class="chip" href={`#${g.id}`}>{g.name}</a>)}
+      </nav>
+    </section>
+
+    <section id="home-results" class="home-section" hidden>
+      <h2 id="home-results-title">Results</h2>
+      <div id="home-results-grid" class="tool-grid"></div>
+      <p id="home-none" class="z-muted" hidden>No tools match that. Try another word, like “pdf”, “photo” or “video”.</p>
+    </section>
+
+    <div id="home-browse">
+      <section id="favourites" class="home-section">
+        <h2>Favourites</h2>
+        <div id="fav-grid" class="tool-grid"></div>
+        <p id="fav-empty" class="z-muted">Tap the star on any tool to keep it here.</p>
+      </section>
+
+      <section id="recent" class="home-section" hidden>
+        <h2>Recently used</h2>
+        <div id="recent-grid" class="tool-grid"></div>
+      </section>
+
+      <div id="all-tools">
+        {
+          groups.map((g) => (
+            <section id={g.id} class="home-section">
+              <h2><Icon d={g.icon} size={20} />{g.name}</h2>
+              <div class="tool-grid">
+                {g.tools.map((t) => (
+                  <div class="tool-card" data-tool={t.id}>
+                    <a href={withBase(t.path)}>
+                      <strong>{t.name}</strong>
+                      <span>{t.description}</span>
+                    </a>
+                    <button type="button" class="star" data-star={t.id} aria-pressed="false" aria-label={`Add ${t.name} to favourites`}>
+                      <Icon d={icons.star} size={18} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+
+    <section class="home-section promise">
+      <div><strong>Private</strong><span>Files are worked on in your browser. Nothing is uploaded.</span></div>
+      <div><strong>Works offline</strong><span>Once opened, the tools keep working without a connection.</span></div>
+      <div><strong>Phone or computer</strong><span>Install it from your browser, or get the desktop app.</span></div>
+      <div><strong>Free and open</strong><span>No sign-up, no limits. The code is on GitHub.</span></div>
+    </section>
+  </main>
+  <script type="application/json" id="home-data" set:html={JSON.stringify(searchData)} />
+
+  <style>
+    .home { display: grid; gap: 2rem; width: 100%; max-width: 1180px; margin: 0 auto; padding: 2rem 2rem 3rem; box-sizing: border-box; }
+    #home-browse, #all-tools { display: grid; gap: 2rem; }
+    #home-browse[hidden] { display: none; }
+    @media (max-width: 640px) { .home { padding: 1.25rem 1rem 2rem; gap: 1.5rem; } .tool-grid { grid-template-columns: minmax(0, 1fr); } }
+    .hero { display: grid; gap: 0.9rem; padding-top: 0.5rem; }
+    .hero h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15; letter-spacing: -0.02em; max-width: 22ch; }
+    .lead { margin: 0; color: var(--fg-muted); font-size: 1.05rem; max-width: 60ch; }
+    .home-search { display: flex; align-items: center; gap: 0.6rem; max-width: 560px; padding: 0 0.9rem; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--fg-muted); }
+    .home-search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+    .home-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 1rem; padding: 0.8rem 0; outline: none; }
+    .get-app { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .chip { padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); text-decoration: none; font-size: 0.9rem; background: var(--surface); }
+    .chip:hover { border-color: var(--line-strong); }
+    .home-section { display: grid; align-content: start; gap: 0.8rem; scroll-margin-top: 72px; }
+    .home-section h2 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; }
+    .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.6rem; }
+    .tool-card { position: relative; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); transition: border-color 0.15s; }
+    .tool-card:hover { border-color: var(--line-strong); }
+    .tool-card a { display: grid; gap: 0.25rem; padding: 0.85rem 2.8rem 0.85rem 0.95rem; color: inherit; text-decoration: none; min-height: 100%; box-sizing: border-box; }
+    .tool-card a span { color: var(--fg-muted); font-size: 0.88rem; line-height: 1.4; }
+    .star { position: absolute; top: 0.45rem; right: 0.45rem; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--fg-subtle); cursor: pointer; }
+    .star:hover { background: var(--surface-2); color: var(--fg); }
+    .star[aria-pressed="true"] { color: var(--fg); }
+    .star[aria-pressed="true"] :global(svg path) { fill: currentColor; }
+    .promise { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem; }
+    .promise div { display: grid; gap: 0.25rem; padding: 0.9rem; border: 1px solid var(--line); border-radius: var(--radius-md); }
+    .promise span { color: var(--fg-muted); font-size: 0.9rem; }
+    @media (max-width: 960px) { .home-section { scroll-margin-top: calc(64px + env(safe-area-inset-top)); } }
+  </style>
+
+  <script>
+    import { getFavourites, getRecent, toggleFavourite, scoreTool, type Searchable } from "../../lib/prefs";
+    const data: Searchable[] = JSON.parse(document.getElementById("home-data")!.textContent || "[]");
+    const cards = new Map<string, HTMLElement>();
+    document.querySelectorAll<HTMLElement>("#all-tools .tool-card").forEach((c) => cards.set(c.dataset.tool!, c));
+    const clone = (id: string) => cards.get(id)?.cloneNode(true) as HTMLElement | undefined;
+
+    function syncStars() {
+      const favs = new Set(getFavourites());
+      document.querySelectorAll<HTMLButtonElement>("[data-star]").forEach((b) => {
+        const on = favs.has(b.dataset.star!);
+        const name = b.parentElement?.querySelector("strong")?.textContent || "tool";
+        b.setAttribute("aria-pressed", String(on));
+        b.setAttribute("aria-label", on ? `Remove ${name} from favourites` : `Add ${name} to favourites`);
+      });
+    }
+    function fill(grid: HTMLElement, ids: string[]) {
+      grid.replaceChildren(...(ids.map(clone).filter(Boolean) as HTMLElement[]));
+    }
+    function render() {
+      const favs = getFavourites().filter((id) => cards.has(id));
+      fill(document.getElementById("fav-grid")!, favs);
+      document.getElementById("fav-empty")!.hidden = favs.length > 0;
+      const recent = getRecent().filter((id) => cards.has(id)).slice(0, 4);
+      fill(document.getElementById("recent-grid")!, recent);
+      document.getElementById("recent")!.hidden = !recent.length;
+      syncStars();
+    }
+    document.addEventListener("click", (e) => {
+      const star = (e.target as Element).closest<HTMLButtonElement>("[data-star]");
+      if (!star) return;
+      e.preventDefault();
+      toggleFavourite(star.dataset.star!);
+    });
+    window.addEventListener("zipizy:prefs", () => {
+      render();
+      search();
+    });
+    window.addEventListener("storage", render);
+
+    const q = document.getElementById("home-q") as HTMLInputElement;
+    function search() {
+      const text = q.value.trim();
+      const results = document.getElementById("home-results")!;
+      document.getElementById("home-browse")!.hidden = !!text;
+      results.hidden = !text;
+      if (!text) return;
+      const hits = data
+        .map((t) => ({ id: t.id, score: scoreTool(t, text) }))
+        .filter((h) => h.score >= 0)
+        .sort((a, b) => b.score - a.score);
+      fill(document.getElementById("home-results-grid")!, hits.map((h) => h.id));
+      document.getElementById("home-results-title")!.textContent = hits.length ? `${hits.length} tool${hits.length === 1 ? "" : "s"}` : "Results";
+      document.getElementById("home-none")!.hidden = hits.length > 0;
+      syncStars();
+    }
+    q.addEventListener("input", search);
+    q.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.querySelector<HTMLAnchorElement>("#home-results-grid a")?.click();
+      if (e.key === "Escape") {
+        q.value = "";
+        search();
+      }
+    });
+    // Category links or #favourites from the menus: show the browse view.
+    window.addEventListener("hashchange", () => {
+      if (q.value) {
+        q.value = "";
+        search();
+        document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      }
+    });
+    render();
+  </script>
+</Layout>

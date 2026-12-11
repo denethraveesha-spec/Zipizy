@@ -85,11 +85,11 @@ const appSchema = {
 
   <main class:list={["tool-page", { wide }]} data-tool-id={tool?.id}>
     <nav class="crumbs" aria-label="Breadcrumb">
-      <a href={withBase("/")}>Tools</a>
+      <a href={withBase("/tools/")}>Tools</a>
       {category && (
         <>
           <span aria-hidden="true">/</span>
-          <a href={withBase(`/#${category.id}`)}>{category.name}</a>
+          <a href={withBase(`/tools/#${category.id}`)}>{category.name}</a>
         </>
       )}
     </nav>

@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
         submenu: [
           {
             label: "All tools",
-            click: () => mainWindow.loadURL("zipizy://app/"),
+            click: () => mainWindow.loadURL("zipizy://app/tools/"),
           },
           { type: "separator" },
           { role: "quit" },
@@ -187,6 +187,6 @@ app.whenReady().then(async () => {
       },
     );
   }
-  await mainWindow.loadURL("zipizy://app/");
+  await mainWindow.loadURL("zipizy://app/tools/");
 });
 app.on("window-all-closed", () => app.quit());

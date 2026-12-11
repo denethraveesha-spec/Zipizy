@@ -82,13 +82,16 @@ const paletteData = tools.map((t) => ({
         <a href={withBase("/")} aria-current={isActive("/") ? "page" : undefined}>
           <Icon d={icons.home} size={18} /> Home
         </a>
-        <a href={withBase("/#favourites")} data-fav-link>
+        <a href={withBase("/tools/")} aria-current={isActive("/tools/") ? "page" : undefined}>
+          <Icon d={icons.grid} size={18} /> All tools
+        </a>
+        <a href={withBase("/tools/#favourites")} data-fav-link>
           <Icon d={icons.star} size={18} /> Favourites
         </a>
         <p class="side-heading">Categories</p>
         {
           categories.map((c) => (
-            <a href={withBase(`/#${c.id}`)}>
+            <a href={withBase(`/tools/#${c.id}`)}>
               <Icon d={c.icon} size={18} /> {c.name}
             </a>
           ))
@@ -136,6 +139,7 @@ const paletteData = tools.map((t) => ({
           <a href={withBase("/about/")}>About</a>
           <a href={withBase("/privacy/")}>Privacy</a>
           <a href="https://github.com/denethraveesha-spec/Zipizy" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://denethraveesha.com" target="_blank" rel="noopener">Made by Deneth Raveesha</a>
         </span>
       </footer>
     </div>
@@ -147,10 +151,10 @@ const paletteData = tools.map((t) => ({
       <button type="button" data-open-palette>
         <Icon d={icons.search} /><span>Search</span>
       </button>
-      <a href={withBase("/#favourites")}>
+      <a href={withBase("/tools/#favourites")}>
         <Icon d={icons.star} /><span>Favourites</span>
       </a>
-      <a href={withBase("/#all-tools")}>
+      <a href={withBase("/tools/")} aria-current={isActive("/tools/") ? "page" : undefined}>
         <Icon d={icons.grid} /><span>All tools</span>
       </a>
     </nav>

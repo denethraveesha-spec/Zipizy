@@ -21,7 +21,7 @@ const data = { byKind, toolInfo };
     <h1>What would you like to do?</h1>
     <p id="share-files" class="z-muted">Looking for the files you shared…</p>
     <div id="share-tools" class="share-grid"></div>
-    <p id="share-none" class="z-muted" hidden>No shared files are waiting. Share a file to Zipizy from another app, or <a href={base + "/"}>pick a tool</a>.</p>
+    <p id="share-none" class="z-muted" hidden>No shared files are waiting. Share a file to Zipizy from another app, or <a href={base + "/tools/"}>pick a tool</a>.</p>
   </main>
   <script type="application/json" id="share-data" set:html={JSON.stringify(data)} />
   <style is:global>

@@ -8,7 +8,7 @@ export const GET: APIRoute = () => {
     short_name: "Zipizy",
     description: "Free, private tools for PDFs, images, audio, video, QR codes and everyday files. Everything runs on your device.",
     id: base,
-    start_url: base,
+    start_url: base + "tools/",
     scope: base,
     display: "standalone",
     background_color: "#ffffff",
