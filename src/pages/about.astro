@@ -1,69 +1,48 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import { tools } from "../data/tools";
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const repo = "https://github.com/denethraveesha-spec/Zipizy";
 ---
 
-<Layout
-  title="About Zipizy"
-  description="Free everyday tools by Deneth Raveesha."
->
-  <main>
-    <p class="eyebrow">ABOUT ZIPIZY</p>
-    <h1>Get the small things done.</h1>
+<Layout title="About Zipizy" description="Zipizy is a free, open-source toolbox for everyday files. Every tool runs on your device.">
+  <main class="prose">
+    <p class="eyebrow">About</p>
+    <h1>Get the small things done, privately.</h1>
     <p>
-      Zipizy brings document, text, QR and developer tools into one workspace.
-      Open a tool, finish the task and get on with your day.
+      Zipizy is a free toolbox of {tools.length} tools for the files people deal with every day: PDFs, photos,
+      scans, audio, video, QR codes, invoices and more. Open a tool, finish the job and move on.
+    </p>
+    <h2>Your files stay with you</h2>
+    <p>
+      Every tool works in your browser or in the desktop app. Files are not uploaded to a server, so
+      there's nothing to wait for and nothing to leak. There's no account, no limit and no watermark.
+    </p>
+    <h2>Use it anywhere</h2>
+    <ul>
+      <li><strong>On the web:</strong> open any tool in a current browser on a phone, tablet or computer.</li>
+      <li><strong>Install it:</strong> use your browser's Install or Add to Home Screen option. The tools then open like an app, work offline and appear in your phone's Share menu.</li>
+      <li><strong>Desktop app:</strong> for Windows, macOS and Linux, from the <a href={`${repo}/releases`} target="_blank" rel="noopener noreferrer">Releases page</a>. It can also change a file's own Created and Modified dates in the <a href={`${base}/tools/metadata/`}>Metadata editor</a>.</li>
+    </ul>
+    <h2>Open source</h2>
+    <p>
+      Zipizy is open source under the MIT license, built by Deneth Raveesha. Ideas, bug reports and new
+      tools are welcome.
     </p>
     <p>
-      File and text processing happens on your device. No account or
-      subscription is required. The Windows desktop app includes the tools for
-      offline use, except video thumbnail tools which need an internet
-      connection.
-    </p>
-    <h2>Built by Deneth Raveesha</h2>
-    <p>
-      I build software for everyday workflows. Zipizy is free and open source
-      under the MIT license.
-    </p>
-    <p>
-      <a
-        href="https://github.com/denethraveesha-spec/Zipizy"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Source code
-      </a>{" "}
-      ·{" "}
-      <a
-        href="https://github.com/denethraveesha-spec/Zipizy/issues"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Report a problem
-      </a>{" "}
-      · <a href="mailto:denethraveesha@gmail.com">Get in touch</a>
+      <a href={repo} target="_blank" rel="noopener noreferrer">Source code</a> ·
+      <a href={`${repo}/issues`} target="_blank" rel="noopener noreferrer">Report a problem</a> ·
+      <a href="mailto:denethraveesha@gmail.com">Get in touch</a>
     </p>
   </main>
   <style>
-    main {
-      max-width: 760px;
-      margin: auto;
-      padding: 45px 24px;
-    }
-    h1 {
-      font-size: 36px;
-      letter-spacing: -1px;
-    }
-    h2 {
-      margin-top: 36px;
-      font-size: 22px;
-    }
-    p {
-      line-height: 1.8;
-      color: var(--text-secondary);
-    }
-    .eyebrow {
-      font-size: 12px;
-      letter-spacing: 2px;
-    }
+    .prose { max-width: 760px; margin: 0 auto; padding: 2.5rem 2rem 3rem; box-sizing: border-box; width: 100%; }
+    .prose h1 { font-size: clamp(1.7rem, 4vw, 2.2rem); letter-spacing: -0.02em; margin: 0.25rem 0 1rem; }
+    .prose h2 { margin: 2rem 0 0.5rem; font-size: 1.2rem; }
+    .prose p, .prose li { line-height: 1.7; color: var(--fg-muted); }
+    .prose strong { color: var(--fg); }
+    .prose ul { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+    .eyebrow { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-subtle); margin: 0; }
+    @media (max-width: 640px) { .prose { padding: 1.5rem 1rem 2rem; } }
   </style>
 </Layout>

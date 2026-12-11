@@ -8,6 +8,7 @@ const {
   Menu,
   ipcMain,
   dialog,
+  nativeTheme,
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs/promises");
@@ -21,6 +22,7 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true,
+      stream: true,
     },
   },
 ]);
@@ -92,7 +94,7 @@ app.whenReady().then(async () => {
     minWidth: 380,
     minHeight: 500,
     show: !smoke,
-    backgroundColor: "#0f1117",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff",
     title: "Zipizy",
     icon: path.join(__dirname, "icon.png"),
     webPreferences: {
@@ -154,11 +156,27 @@ app.whenReady().then(async () => {
       console.error("Desktop load timed out");
       app.exit(1);
     }, 20000);
-    mainWindow.webContents.once("did-finish-load", () => {
+    mainWindow.webContents.once("did-finish-load", async () => {
       clearTimeout(timer);
-      console.log(
-        "Desktop smoke test passed: " + mainWindow.webContents.getTitle(),
+      // Check the bridge to the app and that a tool page with a heavy engine loads too.
+      const contents = mainWindow.webContents;
+      const errors = [];
+      contents.on("console-message", (details) => {
+        if (details.level === "error") errors.push(details.message);
+      });
+      const bridge = await contents.executeJavaScript(
+        "typeof window.zipizyDesktop?.saveFile === 'function'",
       );
+      await contents.loadURL("zipizy://app/tools/pdf-organize/");
+      const tool = await contents.executeJavaScript(
+        "document.querySelector('h1')?.textContent || ''",
+      );
+      if (!bridge || !tool || errors.length) {
+        console.error("Desktop smoke test failed", { bridge, tool, errors });
+        app.exit(1);
+        return;
+      }
+      console.log("Desktop smoke test passed: " + contents.getTitle());
       app.exit(0);
     });
     mainWindow.webContents.once(
