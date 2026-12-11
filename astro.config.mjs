@@ -11,8 +11,11 @@ export default defineConfig({
   site,
   base,
   trailingSlash: "ignore",
+  outDir: process.env.OUT_DIR || "./dist",
+  cacheDir: process.env.CACHE_DIR || "./node_modules/.astro",
   integrations: [offline()],
   vite: {
+    cacheDir: process.env.VITE_CACHE_DIR || "node_modules/.vite",
     optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/util"] },
     worker: { format: "es" },
   },
