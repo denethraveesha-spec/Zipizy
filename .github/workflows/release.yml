@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Push a tag such as v0.2.0 to build the desktop apps and attach them to a
+# Push a tag such as v0.2.0 to build the desktop and Android apps and attach them to a
 # draft release. Review the draft on GitHub, then publish it.
 on:
   push:
@@ -46,8 +46,60 @@ jobs:
             release/*.deb
           if-no-files-found: error
 
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build
+      - name: Make the Android project
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          rm -rf www && cp -r ../dist www
+          npx cap add android
+          npx cap sync android
+          # Use the Zipizy icon in place of the default one.
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in android/app/src/main/res/mipmap-*; do
+            cp ../public/icons/icon-512.png "$d/ic_launcher.png"
+            cp ../public/icons/icon-512.png "$d/ic_launcher_round.png"
+          done
+      - name: Build the APK
+        working-directory: mobile/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            # Signed with your own key, so phones can update the app later.
+            ./gradlew assembleRelease
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zipizy.jks"
+            BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+            "$ANDROID_HOME/build-tools/$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+            "$ANDROID_HOME/build-tools/$BT/apksigner" sign --ks "$RUNNER_TEMP/zipizy.jks" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --out ../../Zipizy-Android.apk "$RUNNER_TEMP/aligned.apk"
+          else
+            # No key yet: a test build that installs, but can't update a build signed elsewhere.
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../../Zipizy-Android.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zipizy-android
+          path: Zipizy-Android.apk
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, android]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:

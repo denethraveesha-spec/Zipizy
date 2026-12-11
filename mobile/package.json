@@ -1,0 +1,10 @@
+{
+  "name": "zipizy-android",
+  "private": true,
+  "description": "Android wrapper for the Zipizy web app, built with Capacitor in CI.",
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  }
+}

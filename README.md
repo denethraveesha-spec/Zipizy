@@ -8,7 +8,7 @@ Every tool runs on your device, in the browser or in the desktop app. Files are 
 
 - **Website:** open the site in any current browser on a phone, tablet or computer.
 - **Install it:** use your browser's *Install* or *Add to Home Screen*. Zipizy then opens like an app, works offline and shows up in your phone's Share menu, so you can send a PDF or photo straight to a tool.
-- **Desktop app:** download it for Windows, macOS or Linux from [Releases](https://github.com/denethraveesha-spec/Zipizy/releases). The desktop app can also set a file's *Date modified* on your computer when you save from the Metadata editor.
+- **Apps:** download the Windows app or the Android APK from the site's Download page, or any build from [Releases](https://github.com/denethraveesha-spec/Zipizy/releases). The desktop app can also set a file's *Date modified* on your computer when you save from the Metadata editor.
 
 The desktop builds are not code-signed yet. Windows may show an unknown-publisher warning, and on macOS you may need to right-click the app and choose *Open* the first time.
 
@@ -53,7 +53,8 @@ npm run dist:win    # Windows installer in release/ (also dist:mac, dist:linux)
 ### Deploying
 
 - **GitHub Pages:** in the repository settings, set *Pages > Source* to *GitHub Actions*. Every push to `main` then tests, builds and publishes the site. The workflow sets the right base path automatically.
-- **Desktop releases:** push a tag such as `v0.2.0`. The release workflow builds Windows, macOS and Linux apps and attaches them to a draft release for you to review and publish.
+- **Releases:** push a tag such as `v0.2.0`. The release workflow builds the Windows, macOS, Linux and Android apps and attaches them to a draft release for you to review and publish. The site's download buttons point to the latest published release.
+- **Android signing:** without a key the APK is a test build that can't update an install from another build. To sign it with your own key, make one with `keytool -genkeypair -v -keystore zipizy.jks -alias zipizy -keyalg RSA -keysize 2048 -validity 10000`, then add the repository secrets `ANDROID_KEYSTORE_BASE64` (the file as base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. Keep the key safe: you need the same one for every update.
 - **Other hosts:** build with `SITE_URL` and `BASE_PATH` set, for example `SITE_URL=https://example.com BASE_PATH=/ npm run build`, and upload `dist/`.
 
 ## Limits

@@ -40,6 +40,10 @@ const jsonLd = {
         <Icon d={icons.search} size={18} />
         <input id="home-q" type="search" placeholder={`Search ${tools.length} tools`} autocomplete="off" aria-label="Search tools" />
       </label>
+      <div class="get-app web-only">
+        <a class="z-btn z-btn-primary" href={`${import.meta.env.BASE_URL}download/#windows`}>Download for Windows</a>
+        <a class="z-btn" href={`${import.meta.env.BASE_URL}download/#android`}>Get the Android app</a>
+      </div>
       <nav class="chips" aria-label="Categories">
         {groups.map((g) => <a class="chip" href={`#${g.id}`}>{g.name}</a>)}
       </nav>
@@ -107,6 +111,7 @@ const jsonLd = {
     .home-search { display: flex; align-items: center; gap: 0.6rem; max-width: 560px; padding: 0 0.9rem; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--fg-muted); }
     .home-search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
     .home-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 1rem; padding: 0.8rem 0; outline: none; }
+    .get-app { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
     .chip { padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); text-decoration: none; font-size: 0.9rem; background: var(--surface); }
     .chip:hover { border-color: var(--line-strong); }

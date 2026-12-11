@@ -4,6 +4,7 @@
 
 A rebuild into a worldwide toolbox for phone and computer.
 
+- Download page with Windows and Android links, download buttons on the home page, and an Android APK build in the release workflow.
 - New look: clean black and white design with light and dark themes, a sidebar on computers and a bottom bar on phones, search from anywhere (Ctrl K or /), favourites and recently used tools.
 - Install as an app (PWA): works offline and accepts files from the phone's Share menu.
 - PDF: organize pages, compress, PDF to JPG/PNG, sign, page numbers, watermark and unlock, alongside merge, split, protect and image to PDF.

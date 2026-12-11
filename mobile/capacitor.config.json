@@ -1,0 +1,6 @@
+{
+  "appId": "com.denethraveesha.zipizy",
+  "appName": "Zipizy",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

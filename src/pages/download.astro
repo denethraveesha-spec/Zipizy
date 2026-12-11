@@ -1,0 +1,48 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { tools } from "../data/tools";
+const repo = "https://github.com/denethraveesha-spec/Zipizy";
+const latest = `${repo}/releases/latest`;
+const winExe = `${latest}/download/Zipizy-Windows-x64-Setup.exe`;
+const apk = `${latest}/download/Zipizy-Android.apk`;
+---
+
+<Layout title="Download Zipizy" description={`Get Zipizy for Windows and Android, or install it from your browser. ${tools.length} free file tools that work on your device.`}>
+  <main class="dl">
+    <p class="eyebrow">Download</p>
+    <h1>Zipizy on every device.</h1>
+    <p class="lead">The same {tools.length} free tools, with no account and no uploads. Pick the way that suits you.</p>
+
+    <section id="windows" class="z-card dl-card">
+      <h2>Windows</h2>
+      <p>A desktop app for Windows 10 and 11 (64-bit). It works offline and can also set a file's own Date modified when you save from the Metadata editor.</p>
+      <div class="z-row"><a class="z-btn z-btn-primary" href={winExe}>Download for Windows</a></div>
+      <p class="z-muted small">Windows may show “Windows protected your PC” the first time, because the app isn't signed yet. Choose More info, then Run anyway.</p>
+    </section>
+
+    <section id="android" class="z-card dl-card">
+      <h2>Android</h2>
+      <p>An app for Android 7 and newer.</p>
+      <div class="z-row"><a class="z-btn z-btn-primary" href={apk}>Download the APK</a></div>
+      <p class="z-muted small">Your phone will ask you to allow installs from your browser. You can also skip the APK: open Zipizy in Chrome and choose Add to Home screen.</p>
+    </section>
+
+    <section id="install" class="z-card dl-card">
+      <h2>iPhone, Mac and Linux</h2>
+      <p>On iPhone or iPad, open Zipizy in Safari, tap Share, then Add to Home Screen. On a computer, use your browser's Install button in the address bar.</p>
+      <p class="z-muted small">Mac and Linux builds are on the <a href={latest} target="_blank" rel="noopener noreferrer">releases page</a>.</p>
+    </section>
+  </main>
+
+  <style>
+    .dl { max-width: 760px; margin: 0 auto; padding: 2.5rem 2rem 3rem; box-sizing: border-box; width: 100%; display: grid; gap: 1rem; }
+    .dl h1 { font-size: clamp(1.7rem, 4vw, 2.2rem); letter-spacing: -0.02em; margin: 0; }
+    .eyebrow { margin: 0; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-muted); }
+    .lead { margin: 0 0 0.5rem; color: var(--fg-muted); font-size: 1.05rem; }
+    .dl-card { display: grid; gap: 0.6rem; scroll-margin-top: 72px; }
+    .dl-card h2 { margin: 0; font-size: 1.15rem; }
+    .dl-card p { margin: 0; line-height: 1.55; }
+    .small { font-size: 0.88rem; }
+    @media (max-width: 640px) { .dl { padding: 1.5rem 1rem 2.5rem; } }
+  </style>
+</Layout>

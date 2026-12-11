@@ -54,6 +54,7 @@ const paletteData = tools.map((t) => ({
 
     <script is:inline>
       (function () {
+        if (window.zipizyDesktop) document.documentElement.classList.add("is-desktop");
         try {
           var stored = localStorage.getItem("zipizy-theme");
           if (stored === "light" || stored === "dark") {
@@ -101,6 +102,7 @@ const paletteData = tools.map((t) => ({
           <span data-theme-label>System</span>
         </button>
         <div class="side-links">
+          <a href={withBase("/download/")} class="web-only">Download</a>
           <a href={withBase("/about/")}>About</a>
           <a href={withBase("/privacy/")}>Privacy</a>
           <a href="https://github.com/denethraveesha-spec/Zipizy" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -130,6 +132,7 @@ const paletteData = tools.map((t) => ({
       <footer class="site-footer">
         <span>Zipizy · Free, open source, works on your device.</span>
         <span class="footer-links">
+          <a href={withBase("/download/")} class="web-only">Download</a>
           <a href={withBase("/about/")}>About</a>
           <a href={withBase("/privacy/")}>Privacy</a>
           <a href="https://github.com/denethraveesha-spec/Zipizy" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -181,6 +184,7 @@ const paletteData = tools.map((t) => ({
     </script>
 
     <style is:global>
+      .is-desktop .web-only { display: none !important; }
       .skip-link {
         position: absolute;
         left: -999px;

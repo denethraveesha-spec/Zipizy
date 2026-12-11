@@ -33,7 +33,7 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   runAfterFinish: false
-  artifactName: Zipizy-${version}-Windows-${arch}-Setup.${ext}
+  artifactName: Zipizy-Windows-${arch}-Setup.${ext}
 mac:
   target:
     - target: dmg
