@@ -290,7 +290,7 @@ const currencies = ["USD","EUR","GBP","INR","LKR","AUD","CAD","SGD","AED","SAR",
 
   <style>
     .inv-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-    @media (max-width: 1100px) { .inv-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 1100px) { .inv-layout { grid-template-columns: minmax(0, 1fr); } }
     :global(.inv-item) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 0.4rem; }
     .inv-preview-wrap { position: sticky; top: 1rem; overflow-x: auto; }
     .inv-paper {

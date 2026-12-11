@@ -29,7 +29,7 @@ const faqs = [
 
     <section id="zip-make" class="z-stack">
       <Dropzone id="zip-files" multiple label="Choose files or drop them here" hint="Any files. Drop a folder to keep its folders." />
-      <div class="z-row"><button id="zip-folder-btn" type="button" class="z-btn z-btn-sm">Add a folder</button><input id="zip-folder" type="file" webkitdirectory multiple hidden /></div>
+      <div class="z-row"><button id="zip-folder-btn" type="button" class="z-btn z-btn-sm">Add a folder</button><input id="zip-folder" type="file" multiple hidden /></div>
       <div id="zip-make-panel" class="z-card z-stack" hidden>
         <ul id="zip-make-list" class="zip-list"></ul>
         <div class="z-grid-2">
@@ -150,6 +150,7 @@ const faqs = [
       true,
     );
     setupDropzone(zone, $("#zip-files") as HTMLInputElement, (files) => add(files));
+    ($("#zip-folder") as HTMLInputElement).webkitdirectory = true;
     $("#zip-folder-btn").addEventListener("click", () => ($("#zip-folder") as HTMLInputElement).click());
     $("#zip-folder").addEventListener("change", (e) => {
       const input = e.target as HTMLInputElement;

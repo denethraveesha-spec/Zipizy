@@ -80,15 +80,20 @@ const { outputName } = Astro.props;
 
   .layout {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 1.5rem;
     align-items: start;
   }
 
   @media (max-width: 640px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
+  }
+  .layout > *,
+  .controls > *,
+  .field {
+    min-width: 0;
   }
 
   .preview {
@@ -116,6 +121,7 @@ const { outputName } = Astro.props;
 
   .control-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 1rem;
   }
 
@@ -173,6 +179,7 @@ const { outputName } = Astro.props;
 
   .logo-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.6rem;
   }

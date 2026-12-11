@@ -45,8 +45,8 @@ export async function probe(file: Blob): Promise<MediaInfo> {
       duration: await input.computeDuration(),
       hasVideo: !!video,
       hasAudio: !!audio,
-      width: video?.displayWidth ?? 0,
-      height: video?.displayHeight ?? 0,
+      width: video ? await video.getDisplayWidth() : 0,
+      height: video ? await video.getDisplayHeight() : 0,
       canDecodeVideo: video ? await video.canDecode() : false,
       canDecodeAudio: audio ? await audio.canDecode() : false,
     };
@@ -107,7 +107,7 @@ export async function convert(opts: ConvertOptions): Promise<Blob> {
     : new m.OggOutputFormat();
   const input = new m.Input({ source: new m.BlobSource(opts.file), formats: m.ALL_FORMATS });
   const output = new m.Output({ format, target: new m.BufferTarget() });
-  const quality = (q: "low" | "medium" | "high"): Quality => (q === "low" ? m.QUALITY_LOW : q === "high" ? m.QUALITY_HIGH : m.QUALITY_MEDIUM);
+  const quality = (q: "low" | "medium" | "high"): Quality => new m.Quality(q);
   try {
     const conversion = await m.Conversion.init({
       input,
@@ -115,13 +115,15 @@ export async function convert(opts: ConvertOptions): Promise<Blob> {
       tracks: "primary",
       trim: opts.trim,
       showWarnings: false,
-      video: (track) => {
+      video: async (track) => {
         if (audioKind || opts.audioOnly) return { discard: true };
-        const side = Math.max(track.displayWidth, track.displayHeight);
+        const dw = await track.getDisplayWidth();
+        const dh = await track.getDisplayHeight();
+        const side = Math.max(dw, dh);
         const scale = opts.maxSide && side > opts.maxSide ? opts.maxSide / side : 1;
         const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
         return {
-          ...(scale < 1 ? { width: even(track.displayWidth * scale), height: even(track.displayHeight * scale), fit: "contain" as const } : {}),
+          ...(scale < 1 ? { width: even(dw * scale), height: even(dh * scale), fit: "contain" as const } : {}),
           ...(opts.videoBitrate !== undefined ? { bitrate: typeof opts.videoBitrate === "number" ? opts.videoBitrate : quality(opts.videoBitrate) } : {}),
         };
       },
@@ -161,7 +163,7 @@ export async function* frames(file: Blob, times: number[], width: number) {
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new Error("This file has no video.");
     if (!(await track.canDecode())) throw new Error("This browser can't read the video inside this file.");
-    const height = Math.max(2, Math.round((track.displayHeight / track.displayWidth) * width));
+    const height = Math.max(2, Math.round(((await track.getDisplayHeight()) / (await track.getDisplayWidth())) * width));
     const sink = new m.CanvasSink(track, { width, height, fit: "fill", poolSize: 2 } as ConstructorParameters<typeof m.CanvasSink>[1]);
     for await (const wrapped of sink.canvasesAtTimestamps(times)) yield wrapped?.canvas ?? null;
   } finally {

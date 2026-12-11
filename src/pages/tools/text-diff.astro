@@ -54,7 +54,8 @@ Pack my box with six dozen liquor jugs.</textarea></label>
       const ignoreSpace = ($("#td-space") as HTMLInputElement).checked;
       const parts =
         mode === "lines"
-          ? diffLines(a.value, b.value, { ignoreCase, ignoreWhitespace: ignoreSpace })
+          ? // jsdiff honours ignoreCase for lines too, but its types only list it for words and characters.
+            diffLines(a.value, b.value, { ignoreWhitespace: ignoreSpace, ignoreCase } as Parameters<typeof diffLines>[2])
           : mode === "chars"
             ? diffChars(a.value, b.value, { ignoreCase })
             : diffWords(a.value, b.value, { ignoreCase });

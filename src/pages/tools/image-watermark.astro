@@ -213,7 +213,7 @@ const faqs = [
   </script>
   <style>
     .wm-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1.25rem; align-items: start; }
-    @media (max-width: 1000px) { .wm-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 1000px) { .wm-layout { grid-template-columns: minmax(0, 1fr); } }
     .wm-wide { grid-column: 1 / -1; }
     .wm-color { padding: 0.2rem; height: 2.6rem; }
     .wm-preview { width: 100%; height: auto; background: var(--surface-2); border-radius: var(--radius-md); }

@@ -157,7 +157,7 @@ const faqs = [
         }
         if (!made) throw new Error("No frames could be read from that part of the video.");
         gif.finish();
-        result = new Blob([gif.bytes()], { type: "image/gif" });
+        result = new Blob([gif.bytes() as BlobPart], { type: "image/gif" });
         const img = $("#gif-img") as HTMLImageElement;
         if (img.src) URL.revokeObjectURL(img.src);
         img.src = URL.createObjectURL(result);

@@ -216,7 +216,7 @@ const faqs = [
       const pixels = warp(src, p.quad, size.width, size.height);
       const out = makeCanvas(size.width, size.height);
       const octx = out.getContext("2d")!;
-      const img = new ImageData(pixels, size.width, size.height);
+      const img = new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, size.width, size.height);
       if (p.filter !== "original") {
         // Estimate the paper's lighting by shrinking hard and stretching back.
         octx.putImageData(img, 0, 0);

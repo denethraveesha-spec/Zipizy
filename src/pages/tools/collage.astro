@@ -156,7 +156,7 @@ const faqs = [
   </script>
   <style>
     .cl-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-    @media (max-width: 1000px) { .cl-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 1000px) { .cl-layout { grid-template-columns: minmax(0, 1fr); } }
     .cl-canvas { width: 100%; height: auto; border-radius: var(--radius-md); border: 1px solid var(--line); }
     .cl-color { padding: 0.2rem; height: 2.6rem; }
     :global(.cl-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

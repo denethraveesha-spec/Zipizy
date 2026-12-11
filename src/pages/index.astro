@@ -100,7 +100,7 @@ const jsonLd = {
     .home { display: grid; gap: 2rem; width: 100%; max-width: 1180px; margin: 0 auto; padding: 2rem 2rem 3rem; box-sizing: border-box; }
     #home-browse, #all-tools { display: grid; gap: 2rem; }
     #home-browse[hidden] { display: none; }
-    @media (max-width: 640px) { .home { padding: 1.25rem 1rem 2rem; gap: 1.5rem; } .tool-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .home { padding: 1.25rem 1rem 2rem; gap: 1.5rem; } .tool-grid { grid-template-columns: minmax(0, 1fr); } }
     .hero { display: grid; gap: 0.9rem; padding-top: 0.5rem; }
     .hero h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15; letter-spacing: -0.02em; max-width: 22ch; }
     .lead { margin: 0; color: var(--fg-muted); font-size: 1.05rem; max-width: 60ch; }

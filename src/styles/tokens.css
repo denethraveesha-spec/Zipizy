@@ -177,3 +177,11 @@ video {
     animation: none !important;
   }
 }
+
+/* Fields never push a layout wider than the screen on small phones. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}

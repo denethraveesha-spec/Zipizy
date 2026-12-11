@@ -129,7 +129,7 @@ const faqs = [
 
   <style>
     .bc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-    @media (max-width: 1000px) { .bc-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 1000px) { .bc-layout { grid-template-columns: minmax(0, 1fr); } }
     :global(.bc-card) {
       width: 85mm; height: 55mm; box-sizing: border-box; background: #fff; color: #111;
       padding: 5mm 5.5mm; display: flex; justify-content: space-between; gap: 3mm;
