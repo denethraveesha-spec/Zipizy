@@ -1,0 +1,152 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a video", text: "Choose or drop a video file." },
+  { name: "Choose how small", text: "Pick a quality level, or type the file size you need, for example to fit an email or chat limit. A smaller picture size saves the most." },
+  { name: "Compress and save", text: "You'll see the new size before it downloads. If the result isn't smaller, you'll be told and can keep your original." },
+];
+const faqs = [
+  { question: "How do I get under a size limit?", answer: "Choose 'Fit a file size' and type the limit in MB, leaving a little room. Long videos may need a smaller picture size as well to still look good." },
+  { question: "Which format is the result?", answer: "MP4 where your browser can make it, which plays almost everywhere. Otherwise WebM." },
+  { question: "Is my video uploaded?", answer: "No. The video is compressed on your device, so even large files stay private. Long videos can take a few minutes." },
+];
+---
+
+<ToolLayout
+  title="Compress Video — Make Videos Smaller, Privately | Zipizy"
+  description="Make a video smaller to share, email or upload. Pick a quality or a target file size. Free, private and works offline."
+  toolName="Compress video"
+  intro="Make a video smaller to share, email or upload."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="vc-input" accept="video/*,.mkv,.mov" hint="MP4, MOV, WebM or MKV" />
+    <div id="vc-panel" class="z-card z-stack" hidden>
+      <div class="z-row"><strong id="vc-name" class="z-grow"></strong><span id="vc-info" class="z-muted z-small"></span></div>
+      <div class="z-grid-2">
+        <label class="z-field"><span>Picture size</span>
+          <select id="vc-size" class="z-select"><option value="0">Keep the same</option><option value="1920">1080p</option><option value="1280" selected>720p (good for sharing)</option><option value="854">480p (smallest)</option></select>
+        </label>
+        <label class="z-field"><span>How small</span>
+          <select id="vc-mode" class="z-select"><option value="medium" selected>Balanced</option><option value="high">Better quality</option><option value="low">Smallest file</option><option value="target">Fit a file size…</option></select>
+        </label>
+        <label class="z-field" id="vc-target-wrap" hidden><span>Target size (MB)</span><input id="vc-target" class="z-input" type="number" min="1" step="1" value="25" inputmode="decimal" /></label>
+        <label class="z-check"><input id="vc-mute" type="checkbox" /> Remove the sound</label>
+      </div>
+      <p id="vc-hint" class="z-hint"></p>
+      <div class="z-row">
+        <button id="vc-run" type="button" class="z-btn z-btn-primary">Compress</button>
+        <button id="vc-stop" type="button" class="z-btn" hidden>Stop</button>
+        <button id="vc-clear" type="button" class="z-btn z-btn-ghost">Choose another video</button>
+      </div>
+      <progress id="vc-bar" class="z-progress" max="1" value="0" hidden></progress>
+    </div>
+    <p id="vc-status" class="z-status" hidden></p>
+    <div id="vc-result" class="z-card z-stack" hidden>
+      <video id="vc-video" class="z-media" controls playsinline></video>
+      <div class="z-row"><span id="vc-sizes" class="z-grow"></span><button id="vc-save" type="button" class="z-btn z-btn-primary">Download</button></div>
+    </div>
+  </div>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { probe, convert, bestVideoKind, supported, unsupportedMessage, type MediaInfo } from "../../lib/media";
+    import { formatTime, bitrateFor } from "../../lib/timecode";
+    import { progressUi, renameTo } from "../../lib/mediaUi";
+    const status = $("#vc-status");
+    const sel = (id: string) => $(id) as HTMLSelectElement;
+    let file: File | null = null;
+    let info: MediaInfo | null = null;
+    let result: { blob: Blob; name: string } | null = null;
+    const job = progressUi($("#vc-bar") as HTMLProgressElement, $("#vc-stop") as HTMLButtonElement, (t) => setStatus(status, t));
+
+    function hint() {
+      const target = sel("#vc-mode").value === "target";
+      $("#vc-target-wrap").hidden = !target;
+      if (!info || !target) return ($("#vc-hint").textContent = "");
+      const mb = Number(($("#vc-target") as HTMLInputElement).value);
+      const rate = bitrateFor(mb * 1024 * 1024, info.duration, ($("#vc-mute") as HTMLInputElement).checked ? 0 : 96_000);
+      const low = rate < 600_000 && sel("#vc-size").value !== "854";
+      $("#vc-hint").textContent = `That's about ${(rate / 1000).toFixed(0)} kbps for the picture.${low ? " For this length, 480p will look clearer." : ""}`;
+    }
+    ["#vc-mode", "#vc-target", "#vc-size", "#vc-mute"].forEach((id) => $(id).addEventListener("input", hint));
+
+    setupDropzone($("#vc-input-zone"), $("#vc-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a video file." : "", "error");
+      if (!supported()) return setStatus(status, unsupportedMessage, "error");
+      setStatus(status, "Reading the video…");
+      try {
+        const found = await probe(files[0]);
+        if (!found.hasVideo) throw new Error("This file has no picture. To make audio smaller, use the Audio converter.");
+        if (!found.canDecodeVideo) throw new Error("This browser can't read the video inside this file. Try an MP4 or WebM file.");
+        info = found;
+        file = files[0];
+        $("#vc-name").textContent = file.name;
+        $("#vc-info").textContent = `${formatBytes(file.size)} · ${formatTime(info.duration)} · ${info.width}×${info.height}`;
+        ($("#vc-target") as HTMLInputElement).value = String(Math.max(1, Math.round(file.size / 1024 / 1024 / 2)));
+        $("#vc-panel").hidden = false;
+        $("#vc-result").hidden = true;
+        hint();
+        setStatus(status, "");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#vc-clear").addEventListener("click", () => {
+      file = info = null;
+      $("#vc-panel").hidden = true;
+      $("#vc-result").hidden = true;
+      setStatus(status, "");
+    });
+
+    $("#vc-run").addEventListener("click", async () => {
+      if (!file || !info) return;
+      const mode = sel("#vc-mode").value;
+      const mute = ($("#vc-mute") as HTMLInputElement).checked;
+      let videoBitrate: number | "low" | "medium" | "high" = mode as "low" | "medium" | "high";
+      if (mode === "target") {
+        const mb = Number(($("#vc-target") as HTMLInputElement).value);
+        if (!(mb > 0)) return setStatus(status, "Type the size you need in MB, for example 25.", "error");
+        videoBitrate = bitrateFor(mb * 1024 * 1024, info.duration, mute ? 0 : 96_000);
+      }
+      const button = $("#vc-run") as HTMLButtonElement;
+      button.disabled = true;
+      $("#vc-result").hidden = true;
+      const signal = job.start("Compressing…");
+      try {
+        const kind = await bestVideoKind();
+        const blob = await convert({
+          file,
+          kind,
+          maxSide: Number(sel("#vc-size").value) || undefined,
+          videoBitrate,
+          audioBitrate: 96_000,
+          noAudio: mute,
+          signal,
+          onProgress: (p) => job.update(p, "Compressing…"),
+        });
+        const saved = 1 - blob.size / file.size;
+        result = { blob, name: renameTo(file.name, kind, "-small") };
+        const video = $("#vc-video") as HTMLVideoElement;
+        if (video.src) URL.revokeObjectURL(video.src);
+        video.src = URL.createObjectURL(blob);
+        $("#vc-result").hidden = false;
+        $("#vc-sizes").textContent = `${formatBytes(file.size)} → ${formatBytes(blob.size)}`;
+        if (saved <= 0.02) {
+          ($("#vc-save") as HTMLButtonElement).hidden = true;
+          setStatus(status, "This video is already well compressed: the new file isn't smaller. Keep your original, or try a smaller picture size.", "warn");
+        } else {
+          ($("#vc-save") as HTMLButtonElement).hidden = false;
+          setStatus(status, `Done: ${Math.round(saved * 100)}% smaller. Check it below, then download it.`, "ok");
+        }
+      } catch (error) {
+        setStatus(status, (error as Error).message || "Compressing stopped.", "error");
+      } finally {
+        job.end();
+        button.disabled = false;
+      }
+    });
+    $("#vc-save").addEventListener("click", () => result && downloadBlob(result.blob, result.name));
+  </script>
+</ToolLayout>

@@ -16,7 +16,6 @@ export default defineConfig({
   integrations: [offline()],
   vite: {
     cacheDir: process.env.VITE_CACHE_DIR || "node_modules/.vite",
-    optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/util"] },
     worker: { format: "es" },
   },
 });

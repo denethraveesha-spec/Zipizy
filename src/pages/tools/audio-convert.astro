@@ -1,0 +1,159 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Add files", text: "Choose or drop audio files, or videos to take the sound from. You can add several at once." },
+  { name: "Pick a format", text: "MP3 plays everywhere. WAV keeps full quality. OGG and M4A are small and sound good." },
+  { name: "Convert", text: "One file downloads on its own. Several files download together in a ZIP file." },
+];
+const faqs = [
+  { question: "Can I get the sound out of a video?", answer: "Yes. Add the video and choose an audio format. Only the sound is kept." },
+  { question: "Which bitrate should I choose?", answer: "192 kbps sounds like the original to most people. 128 kbps is fine for speech and podcasts. 320 kbps is the highest MP3 quality." },
+  { question: "Are my files uploaded?", answer: "No. The conversion happens on your device." },
+];
+---
+
+<ToolLayout
+  title="Audio Converter — MP3, WAV, OGG, M4A and Audio from Video | Zipizy"
+  description="Convert audio files to MP3, WAV, OGG or M4A, or take the sound out of a video. Many files at once. Free, private and works offline."
+  toolName="Audio converter"
+  intro="Convert audio to MP3, WAV, OGG or M4A, or take the sound out of a video."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="ac-input" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a,.opus" multiple hint="Audio or video files" />
+    <div id="ac-panel" class="z-card z-stack" hidden>
+      <ul id="ac-list" class="ac-list"></ul>
+      <div class="z-grid-2">
+        <label class="z-field"><span>Format</span>
+          <select id="ac-format" class="z-select">
+            <option value="mp3" selected>MP3 (plays everywhere)</option>
+            <option value="m4a">M4A / AAC</option>
+            <option value="ogg">OGG / Opus (small)</option>
+            <option value="wav">WAV (full quality, large)</option>
+          </select>
+        </label>
+        <label class="z-field" id="ac-rate-wrap"><span>Quality</span>
+          <select id="ac-rate" class="z-select"><option value="96000">96 kbps (speech)</option><option value="128000">128 kbps</option><option value="192000" selected>192 kbps (recommended)</option><option value="256000">256 kbps</option><option value="320000">320 kbps (highest)</option></select>
+        </label>
+      </div>
+      <div class="z-row">
+        <button id="ac-run" type="button" class="z-btn z-btn-primary">Convert</button>
+        <button id="ac-stop" type="button" class="z-btn" hidden>Stop</button>
+        <button id="ac-clear" type="button" class="z-btn z-btn-ghost">Clear</button>
+      </div>
+      <progress id="ac-bar" class="z-progress" max="1" value="0" hidden></progress>
+    </div>
+    <p id="ac-status" class="z-status" hidden></p>
+  </div>
+  <style is:global>
+    .ac-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .ac-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+    .ac-list .ac-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ac-list .ac-state { flex: none; color: var(--fg-muted); font-size: 0.85rem; }
+    .ac-list .ac-state.is-ok { color: var(--ok); }
+    .ac-list .ac-state.is-error { color: var(--danger); }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { convert, canMakeM4a, supported, unsupportedMessage, type OutKind } from "../../lib/media";
+    import { progressUi, renameTo } from "../../lib/mediaUi";
+    import { zipBlobs } from "../../lib/imageIO";
+    const status = $("#ac-status");
+    let files: File[] = [];
+    const rows = new Map<File, HTMLElement>();
+    const job = progressUi($("#ac-bar") as HTMLProgressElement, $("#ac-stop") as HTMLButtonElement, (t) => setStatus(status, t));
+    const format = $("#ac-format") as HTMLSelectElement;
+    if (supported())
+      canMakeM4a().then((ok) => {
+        const option = format.querySelector<HTMLOptionElement>('option[value="m4a"]')!;
+        option.disabled = !ok;
+        if (!ok) option.textContent = "M4A / AAC (not available in this browser)";
+      });
+    format.addEventListener("change", () => ($("#ac-rate-wrap").hidden = format.value === "wav"));
+
+    function render() {
+      const list = $("#ac-list");
+      list.replaceChildren();
+      rows.clear();
+      for (const f of files) {
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        name.className = "ac-file";
+        name.textContent = f.name;
+        const state = document.createElement("span");
+        state.className = "ac-state";
+        state.textContent = formatBytes(f.size);
+        li.append(name, state);
+        list.append(li);
+        rows.set(f, state);
+      }
+      $("#ac-panel").hidden = !files.length;
+    }
+    function mark(f: File, text: string, kind = "") {
+      const el = rows.get(f);
+      if (!el) return;
+      el.textContent = text;
+      el.className = "ac-state" + (kind ? " is-" + kind : "");
+    }
+
+    setupDropzone($("#ac-input-zone"), $("#ac-input") as HTMLInputElement, (added, skipped) => {
+      if (!supported()) return setStatus(status, unsupportedMessage, "error");
+      files = [...files, ...added];
+      render();
+      setStatus(status, skipped ? `${skipped} file${skipped === 1 ? " was" : "s were"} not audio or video and ${skipped === 1 ? "was" : "were"} left out.` : "", skipped ? "warn" : "info");
+    });
+    $("#ac-clear").addEventListener("click", () => {
+      files = [];
+      render();
+      setStatus(status, "");
+    });
+
+    $("#ac-run").addEventListener("click", async () => {
+      if (!files.length) return;
+      const kind = format.value as OutKind;
+      const bitrate = Number(($("#ac-rate") as HTMLSelectElement).value);
+      const button = $("#ac-run") as HTMLButtonElement;
+      button.disabled = true;
+      const out: { name: string; blob: Blob }[] = [];
+      let failed = 0;
+      let firstError = "";
+      const signal = job.start("Converting…");
+      try {
+        for (const [i, f] of files.entries()) {
+          if (signal.aborted) break;
+          const label = files.length > 1 ? `Converting ${i + 1} of ${files.length}…` : "Converting…";
+          mark(f, "Working…");
+          try {
+            const blob = await convert({
+              file: f,
+              kind,
+              audioOnly: true,
+              audioBitrate: kind === "wav" ? undefined : bitrate,
+              signal,
+              onProgress: (p) => job.update((i + p) / files.length, label),
+            });
+            out.push({ name: renameTo(f.name, kind), blob });
+            mark(f, formatBytes(blob.size), "ok");
+          } catch (error) {
+            failed++;
+            firstError ||= (error as Error).message;
+            mark(f, (error as Error).message === "Stopped." ? "Stopped" : "Couldn't convert", "error");
+            if (files.length === 1 || signal.aborted) throw error;
+            console.warn(f.name, error);
+          }
+        }
+        if (!out.length) throw new Error(firstError || "None of the files could be converted. Check that they hold sound.");
+        if (out.length === 1) downloadBlob(out[0].blob, out[0].name);
+        else downloadBlob(await zipBlobs(out), `audio-${kind}.zip`, "application/zip");
+        setStatus(status, `Done: ${out.length} file${out.length === 1 ? "" : "s"} converted${failed ? `, ${failed} couldn't be converted` : ""}.`, failed ? "warn" : "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message || "Converting stopped.", "error");
+      } finally {
+        job.end();
+        button.disabled = false;
+      }
+    });
+  </script>
+</ToolLayout>

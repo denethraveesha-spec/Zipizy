@@ -1,0 +1,176 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a video", text: "Choose or drop a video file. It plays below so you can find the moment you want." },
+  { name: "Choose the part", text: "Set where the GIF starts and how long it lasts. Use the player's current time if that's easier." },
+  { name: "Make the GIF", text: "Pick the size and smoothness, make the GIF, check it, then download it." },
+];
+const faqs = [
+  { question: "Why is my GIF so large?", answer: "GIFs store every frame as a picture, so they grow fast. A smaller width, fewer frames per second or a shorter clip all make the file much smaller." },
+  { question: "Is there a length limit?", answer: "Clips can be up to 30 seconds. GIFs longer than that are usually too big to share; a short video works better." },
+  { question: "Is my video uploaded?", answer: "No. The video is read and the GIF is made on your device." },
+];
+---
+
+<ToolLayout
+  title="Video to GIF — Make an Animated GIF from a Clip | Zipizy"
+  description="Turn part of a video into an animated GIF. Choose the start, length, size and smoothness. Free, private and works offline."
+  toolName="Video to GIF"
+  intro="Turn a short part of a video into an animated GIF."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="gif-input" accept="video/*,.mkv,.mov" hint="MP4, MOV, WebM or MKV" />
+    <div id="gif-panel" class="z-card z-stack" hidden>
+      <div class="z-row"><strong id="gif-name" class="z-grow"></strong><span id="gif-info" class="z-muted z-small"></span></div>
+      <video id="gif-video" class="z-media" controls playsinline muted></video>
+      <div class="z-grid-2">
+        <label class="z-field"><span>Start (minutes:seconds)</span>
+          <div class="z-row"><input id="gif-start" class="z-input z-grow" value="0:00.0" inputmode="decimal" /><button id="gif-now" type="button" class="z-btn z-btn-sm">Use current time</button></div>
+        </label>
+        <label class="z-field"><span>Length: <b id="gif-len-v">3</b> seconds</span><input id="gif-len" type="range" min="0.5" max="15" step="0.5" value="3" class="z-range" /></label>
+        <label class="z-field"><span>Width</span>
+          <select id="gif-width" class="z-select"><option value="240">240 px (small)</option><option value="320">320 px</option><option value="480" selected>480 px</option><option value="640">640 px</option><option value="800">800 px (large)</option></select>
+        </label>
+        <label class="z-field"><span>Smoothness</span>
+          <select id="gif-fps" class="z-select"><option value="5">5 frames a second (smallest)</option><option value="10" selected>10 frames a second</option><option value="15">15 frames a second</option><option value="20">20 frames a second (smoothest)</option></select>
+        </label>
+      </div>
+      <p id="gif-estimate" class="z-hint"></p>
+      <div class="z-row">
+        <button id="gif-run" type="button" class="z-btn z-btn-primary">Make GIF</button>
+        <button id="gif-stop" type="button" class="z-btn" hidden>Stop</button>
+        <button id="gif-clear" type="button" class="z-btn z-btn-ghost">Choose another video</button>
+      </div>
+      <progress id="gif-bar" class="z-progress" max="1" value="0" hidden></progress>
+    </div>
+    <p id="gif-status" class="z-status" hidden></p>
+    <div id="gif-result" class="z-card z-stack" hidden>
+      <img id="gif-img" alt="Your GIF" class="gif-out" />
+      <div class="z-row"><span id="gif-size" class="z-grow z-muted"></span><button id="gif-save" type="button" class="z-btn z-btn-primary">Download GIF</button></div>
+    </div>
+  </div>
+  <style>
+    .gif-out { max-width: 100%; border-radius: var(--radius-md); align-self: center; image-rendering: auto; }
+  </style>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { probe, frames, supported, unsupportedMessage } from "../../lib/media";
+    import { parseTime, formatTime, frameTimes } from "../../lib/timecode";
+    import { progressUi, renameTo } from "../../lib/mediaUi";
+    const status = $("#gif-status");
+    const video = $("#gif-video") as HTMLVideoElement;
+    const v = (id: string) => ($(id) as HTMLInputElement).value;
+    let file: File | null = null;
+    let duration = 0;
+    let videoW = 0;
+    let videoH = 0;
+    let result: Blob | null = null;
+    let url = "";
+    const job = progressUi($("#gif-bar") as HTMLProgressElement, $("#gif-stop") as HTMLButtonElement, (t) => setStatus(status, t));
+
+    function estimate() {
+      const len = Number(v("#gif-len"));
+      $("#gif-len-v").textContent = String(len);
+      const fps = Number(v("#gif-fps"));
+      const w = Math.min(Number(v("#gif-width")), videoW || 9999);
+      const h = videoW ? Math.round((videoH / videoW) * w) : Math.round(w * 0.5625);
+      const frames = Math.max(1, Math.floor(len * fps));
+      // Rough: GIF frames compress to about a third of a byte per pixel for typical video.
+      $("#gif-estimate").textContent = `${frames} frames at ${w}×${h}. Expect roughly ${formatBytes(frames * w * h * 0.35)}.`;
+    }
+    ["#gif-len", "#gif-fps", "#gif-width"].forEach((id) => $(id).addEventListener("input", estimate));
+
+    setupDropzone($("#gif-input-zone"), $("#gif-input") as HTMLInputElement, async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a video file." : "", "error");
+      if (!supported()) return setStatus(status, unsupportedMessage, "error");
+      setStatus(status, "Reading the video…");
+      try {
+        const info = await probe(files[0]);
+        if (!info.hasVideo) throw new Error("This file has no picture. Choose a video file.");
+        if (!info.canDecodeVideo) throw new Error("This browser can't read the video inside this file. Try an MP4 or WebM file.");
+        file = files[0];
+        duration = info.duration;
+        videoW = info.width;
+        videoH = info.height;
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(file);
+        video.src = url;
+        $("#gif-name").textContent = file.name;
+        $("#gif-info").textContent = `${formatTime(duration)} · ${videoW}×${videoH}`;
+        const len = $("#gif-len") as HTMLInputElement;
+        len.max = String(Math.max(0.5, Math.min(30, Math.floor(duration * 2) / 2)));
+        len.value = String(Math.min(3, Number(len.max)));
+        ($("#gif-start") as HTMLInputElement).value = formatTime(0);
+        $("#gif-panel").hidden = false;
+        $("#gif-result").hidden = true;
+        estimate();
+        setStatus(status, "");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#gif-now").addEventListener("click", () => (($("#gif-start") as HTMLInputElement).value = formatTime(video.currentTime)));
+    $("#gif-clear").addEventListener("click", () => {
+      file = null;
+      video.removeAttribute("src");
+      video.load();
+      $("#gif-panel").hidden = true;
+      $("#gif-result").hidden = true;
+      setStatus(status, "");
+    });
+
+    $("#gif-run").addEventListener("click", async () => {
+      if (!file) return;
+      const start = parseTime(v("#gif-start"));
+      if (Number.isNaN(start)) return setStatus(status, "Write the start time like 0:12.5 or 12.5.", "error");
+      if (start >= duration) return setStatus(status, `The start is after the end of the video (${formatTime(duration)}).`, "error");
+      const end = Math.min(duration, start + Number(v("#gif-len")));
+      const fps = Number(v("#gif-fps"));
+      const width = Math.min(Number(v("#gif-width")), videoW);
+      const button = $("#gif-run") as HTMLButtonElement;
+      button.disabled = true;
+      video.pause();
+      const signal = job.start("Making the GIF…");
+      try {
+        const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
+        const { times, delay } = frameTimes(start, end, fps);
+        const gif = GIFEncoder();
+        const scratch = document.createElement("canvas");
+        const ctx = scratch.getContext("2d", { willReadFrequently: true })!;
+        let made = 0;
+        for await (const canvas of frames(file, times, width)) {
+          if (signal.aborted) throw new Error("Stopped.");
+          if (!canvas) continue;
+          scratch.width = canvas.width;
+          scratch.height = canvas.height;
+          ctx.drawImage(canvas, 0, 0);
+          const { data } = ctx.getImageData(0, 0, scratch.width, scratch.height);
+          const palette = quantize(data, 256);
+          gif.writeFrame(applyPalette(data, palette), scratch.width, scratch.height, { palette, delay });
+          made++;
+          job.update(made / times.length, "Making the GIF…");
+          // Let the page breathe between frames.
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        if (!made) throw new Error("No frames could be read from that part of the video.");
+        gif.finish();
+        result = new Blob([gif.bytes()], { type: "image/gif" });
+        const img = $("#gif-img") as HTMLImageElement;
+        if (img.src) URL.revokeObjectURL(img.src);
+        img.src = URL.createObjectURL(result);
+        $("#gif-size").textContent = `${made} frames · ${formatBytes(result.size)}`;
+        $("#gif-result").hidden = false;
+        setStatus(status, "Your GIF is ready. Check it below, then download it.", "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message || "Making the GIF stopped.", "error");
+      } finally {
+        job.end();
+        button.disabled = false;
+      }
+    });
+    $("#gif-save").addEventListener("click", () => result && file && downloadBlob(result, renameTo(file.name, "gif")));
+  </script>
+</ToolLayout>

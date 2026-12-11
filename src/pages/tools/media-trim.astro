@@ -1,0 +1,170 @@
+---
+import ToolLayout from "../../layouts/ToolLayout.astro";
+import Dropzone from "../../components/Dropzone.astro";
+const howTo = [
+  { name: "Open a file", text: "Choose or drop a video or audio file. It plays below." },
+  { name: "Mark the part to keep", text: "Play to the start and press Set start, then play to the end and press Set end. You can also type the times." },
+  { name: "Save the clip", text: "Press Trim and save. The clip keeps the same kind of file where your browser can make it." },
+];
+const faqs = [
+  { question: "Does trimming lower the quality?", answer: "The clip is re-saved, so there can be a very small change. Choose High quality to keep it as close to the original as possible." },
+  { question: "Which files work?", answer: "Most MP4, MOV, WebM, MKV, MP3, WAV, OGG, M4A and FLAC files. If your browser can't make the same kind of file, the clip is saved as MP4, WebM or M4A instead and you'll see which." },
+  { question: "Is my file uploaded?", answer: "No. Everything happens on your device." },
+];
+---
+
+<ToolLayout
+  title="Trim Video or Audio — Cut a Clip Online, Privately | Zipizy"
+  description="Cut a video or audio file to the part you need. Mark the start and end while it plays. Free, private and works offline."
+  toolName="Trim audio or video"
+  intro="Cut a video or audio file down to the part you need."
+  howTo={howTo}
+  faqs={faqs}
+>
+  <div class="z-stack">
+    <Dropzone id="trim-input" accept="video/*,audio/*,.mkv,.mov,.flac,.m4a,.opus" hint="Video or audio files" />
+    <div id="trim-panel" class="z-card z-stack" hidden>
+      <div class="z-row"><strong id="trim-name" class="z-grow"></strong><span id="trim-info" class="z-muted z-small"></span></div>
+      <div id="trim-player"></div>
+      <div class="z-grid-2">
+        <label class="z-field"><span>Start</span>
+          <div class="z-row"><input id="trim-start" class="z-input z-grow" inputmode="decimal" /><button id="trim-set-start" type="button" class="z-btn z-btn-sm">Set start</button></div>
+        </label>
+        <label class="z-field"><span>End</span>
+          <div class="z-row"><input id="trim-end" class="z-input z-grow" inputmode="decimal" /><button id="trim-set-end" type="button" class="z-btn z-btn-sm">Set end</button></div>
+        </label>
+        <label class="z-field"><span>Quality</span>
+          <select id="trim-quality" class="z-select"><option value="high" selected>High (larger file)</option><option value="medium">Medium</option><option value="low">Low (smallest)</option></select>
+        </label>
+        <div class="z-field"><span>Clip length</span><strong id="trim-len" class="z-big"></strong></div>
+      </div>
+      <div class="z-row">
+        <button id="trim-preview" type="button" class="z-btn">Play the clip</button>
+        <button id="trim-run" type="button" class="z-btn z-btn-primary">Trim and save</button>
+        <button id="trim-stop" type="button" class="z-btn" hidden>Stop</button>
+        <button id="trim-clear" type="button" class="z-btn z-btn-ghost">Choose another file</button>
+      </div>
+      <progress id="trim-bar" class="z-progress" max="1" value="0" hidden></progress>
+    </div>
+    <p id="trim-status" class="z-status" hidden></p>
+  </div>
+  <script>
+    import { $, setStatus, setupDropzone, downloadBlob, formatBytes } from "../../lib/ui";
+    import { probe, convert, bestVideoKind, canMakeM4a, supported, unsupportedMessage, type MediaInfo } from "../../lib/media";
+    import { parseTime, formatTime } from "../../lib/timecode";
+    import { progressUi, sameKind, renameTo, sameFamily } from "../../lib/mediaUi";
+    const status = $("#trim-status");
+    const input = (id: string) => $(id) as HTMLInputElement;
+    let file: File | null = null;
+    let info: MediaInfo | null = null;
+    let player: HTMLMediaElement | null = null;
+    let url = "";
+    let stopAt = Infinity;
+    const job = progressUi($("#trim-bar") as HTMLProgressElement, $("#trim-stop") as HTMLButtonElement, (t) => setStatus(status, t));
+
+    function range(): [number, number] | null {
+      const start = parseTime(input("#trim-start").value);
+      const end = parseTime(input("#trim-end").value);
+      if (Number.isNaN(start) || Number.isNaN(end)) return null;
+      return [start, Math.min(end, info?.duration ?? end)];
+    }
+    function showLength() {
+      const r = range();
+      $("#trim-len").textContent = r && r[1] > r[0] ? formatTime(r[1] - r[0]) : "–";
+    }
+    ["#trim-start", "#trim-end"].forEach((id) => $(id).addEventListener("input", showLength));
+
+    setupDropzone($("#trim-input-zone"), input("#trim-input"), async (files, skipped) => {
+      if (!files.length) return setStatus(status, skipped ? "Please choose a video or audio file." : "", "error");
+      if (!supported()) return setStatus(status, unsupportedMessage, "error");
+      setStatus(status, "Reading the file…");
+      try {
+        info = await probe(files[0]);
+        if (!(info.canDecodeVideo || info.canDecodeAudio)) throw new Error("This browser can't read the audio or video inside this file.");
+        file = files[0];
+        if (url) URL.revokeObjectURL(url);
+        url = URL.createObjectURL(file);
+        player = document.createElement(info.hasVideo ? "video" : "audio");
+        player.className = "z-media";
+        player.controls = true;
+        player.setAttribute("playsinline", "");
+        player.src = url;
+        player.addEventListener("timeupdate", () => {
+          if (player && player.currentTime >= stopAt) {
+            player.pause();
+            stopAt = Infinity;
+          }
+        });
+        $("#trim-player").replaceChildren(player);
+        $("#trim-name").textContent = file.name;
+        $("#trim-info").textContent = `${formatTime(info.duration)}${info.hasVideo ? ` · ${info.width}×${info.height}` : " · audio"}`;
+        input("#trim-start").value = formatTime(0);
+        input("#trim-end").value = formatTime(info.duration);
+        showLength();
+        $("#trim-panel").hidden = false;
+        setStatus(status, "");
+      } catch (error) {
+        setStatus(status, (error as Error).message, "error");
+      }
+    });
+    $("#trim-set-start").addEventListener("click", () => {
+      if (player) input("#trim-start").value = formatTime(player.currentTime);
+      showLength();
+    });
+    $("#trim-set-end").addEventListener("click", () => {
+      if (player) input("#trim-end").value = formatTime(player.currentTime);
+      showLength();
+    });
+    $("#trim-preview").addEventListener("click", () => {
+      const r = range();
+      if (!player || !r || r[1] <= r[0]) return setStatus(status, "Set a start that comes before the end.", "error");
+      player.currentTime = r[0];
+      stopAt = r[1];
+      player.play();
+    });
+    $("#trim-clear").addEventListener("click", () => {
+      player?.pause();
+      $("#trim-player").replaceChildren();
+      player = null;
+      file = null;
+      $("#trim-panel").hidden = true;
+      setStatus(status, "");
+    });
+
+    $("#trim-run").addEventListener("click", async () => {
+      if (!file || !info) return;
+      const r = range();
+      if (!r) return setStatus(status, "Write the times like 1:05.5 or 65.5.", "error");
+      if (r[1] <= r[0]) return setStatus(status, "The start must come before the end.", "error");
+      player?.pause();
+      const button = $("#trim-run") as HTMLButtonElement;
+      button.disabled = true;
+      const signal = job.start("Trimming…");
+      try {
+        const fallback = await bestVideoKind();
+        let kind = sameKind(file, info.hasVideo && info.canDecodeVideo, fallback);
+        if (kind === "m4a" && !(await canMakeM4a())) kind = "ogg";
+        const quality = input("#trim-quality").value as "high" | "medium" | "low";
+        const audioBitrate = { high: 192_000, medium: 128_000, low: 96_000 }[quality];
+        const blob = await convert({
+          file,
+          kind,
+          trim: { start: r[0], end: r[1] },
+          videoBitrate: quality,
+          audioBitrate: kind === "wav" ? undefined : audioBitrate,
+          signal,
+          onProgress: (p) => job.update(p, "Trimming…"),
+        });
+        const name = renameTo(file.name, kind, "-clip");
+        downloadBlob(blob, name);
+        const changed = !sameFamily(file.name, kind) ? ` It was saved as ${kind.toUpperCase()} because this browser can't make the original kind of file.` : "";
+        setStatus(status, `Saved ${name} (${formatTime(r[1] - r[0])}, ${formatBytes(blob.size)}).${changed}`, "ok");
+      } catch (error) {
+        setStatus(status, (error as Error).message || "Trimming stopped.", "error");
+      } finally {
+        job.end();
+        button.disabled = false;
+      }
+    });
+  </script>
+</ToolLayout>

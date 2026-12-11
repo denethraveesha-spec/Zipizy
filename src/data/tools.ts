@@ -111,16 +111,16 @@ export const tools: Tool[] = [
 
   // Audio & video
   { id: "video-to-gif", path: "/tools/video-to-gif/", name: "Video to GIF", description: "Turn a short video clip into an animated GIF.", category: "media", keywords: ["animation", "gif", "clip"], offline: true },
-  { id: "media-trim", path: "/tools/media-trim/", name: "Trim audio or video", description: "Cut a clip to the part you need.", category: "media", keywords: ["cut", "clip", "shorten"], offline: true, heavy: true },
-  { id: "audio-convert", path: "/tools/audio-convert/", name: "Audio converter", description: "Convert audio or extract sound from video to MP3, WAV or OGG.", category: "media", keywords: ["mp3", "wav", "extract audio"], offline: true, heavy: true },
-  { id: "video-compress", path: "/tools/video-compress/", name: "Compress video", description: "Make videos smaller to share or upload.", category: "media", keywords: ["reduce size", "mp4", "smaller"], offline: true, heavy: true },
+  { id: "media-trim", path: "/tools/media-trim/", name: "Trim audio or video", description: "Cut a clip to the part you need.", category: "media", keywords: ["cut", "clip", "shorten"], offline: true },
+  { id: "audio-convert", path: "/tools/audio-convert/", name: "Audio converter", description: "Convert audio or extract sound from video to MP3, WAV or OGG.", category: "media", keywords: ["mp3", "wav", "extract audio"], offline: true },
+  { id: "video-compress", path: "/tools/video-compress/", name: "Compress video", description: "Make videos smaller to share or upload.", category: "media", keywords: ["reduce size", "mp4", "smaller"], offline: true },
 
   // QR & scanning
   { id: "qr-generator", path: "/tools/qr-generator/", name: "QR code generator", description: "Make a QR code for a link or text, with an optional logo.", category: "scan", keywords: ["qr", "link", "url"], offline: true },
   { id: "qr-scanner", path: "/tools/qr-scanner/", name: "QR & barcode scanner", description: "Scan codes with your camera or from a picture.", category: "scan", keywords: ["read", "camera", "decode"], offline: true },
   { id: "barcode-generator", path: "/tools/barcode-generator/", name: "Barcode generator", description: "Make EAN, UPC and Code 128 barcodes and label sheets.", category: "scan", keywords: ["ean", "upc", "code128", "labels"], offline: true },
   { id: "document-scanner", path: "/tools/document-scanner/", name: "Document scanner", description: "Photograph pages, straighten them and save a PDF.", category: "scan", keywords: ["scan", "camera", "receipt"], offline: true },
-  { id: "ocr", path: "/tools/ocr/", name: "Image to text (OCR)", description: "Copy the text out of a photo or scan.", category: "scan", keywords: ["extract text", "recognize", "read"], offline: true, heavy: true },
+  { id: "ocr", path: "/tools/ocr/", name: "Image to text (OCR)", description: "Copy the text out of a photo or scan.", category: "scan", keywords: ["extract text", "recognize", "read"], offline: true },
   { id: "wifi-qr", path: "/wifi-qr-code-generator/", name: "Wi-Fi QR code", description: "Let guests join your network with a scan.", category: "scan", keywords: ["wifi", "network", "guest"], offline: true },
   { id: "vcard-qr", path: "/vcard-qr-generator/", name: "Contact card QR", description: "Share contact details as a QR code.", category: "scan", keywords: ["vcard", "contact", "business card"], offline: true },
   { id: "whatsapp-qr", path: "/whatsapp-link-qr/", name: "WhatsApp link & QR", description: "Start a WhatsApp chat with a link or QR code.", category: "scan", keywords: ["chat", "wa.me", "message"], offline: true },
